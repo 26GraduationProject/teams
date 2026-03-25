@@ -27,7 +27,7 @@
             - click + page=/recruit/:id + target=apply_button -> apply_started
             - api_success + endpoint=/payments/complete -> payment_completed
         3. 기존 Raw 데이터를 다시 읽어 테이블 생성
-    - 어떤 것을 고려해야 할까
+    - 어떤 것을 고려해야 할까 
         - 이벤트 적재량은 어느 정도인가?
             - 하루 이벤트 수, 피크 트래픽, 보관 기간
 
