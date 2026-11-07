@@ -2,7 +2,8 @@
 pipeline/main.py가 만든 result_*.json을 DB에 업로드 (feedAiModel + feedCluster)
 
 두 가지 모드:
-    --new         feedAiModel에 새 모델을 등록(isActive='false')하고, 받은 feedAiModelId로 feedCluster에 추가
+    --new         feedAiModel에 새 모델을 등록하고, 받은 feedAiModelId로 feedCluster에 추가
+                  --id N: 번호를 지정해 등록 (DB를 비운 뒤 paths.MODELS 번호와 맞출 때), --active: isActive='true'로 등록
     --replace N   feedAiModelId=N의 feedCluster 행을 백업(CSV) 후 삭제하고 새 결과로 교체 (한 트랜잭션)
 
 기본은 미리보기이며, --execute 를 붙여야 DB에 씁니다.
@@ -80,6 +81,8 @@ def main():
     mode.add_argument("--replace", type=int, metavar="MODEL_ID", help="기존 feedAiModelId의 결과를 교체")
     parser.add_argument("--title", help="--new: feedAiModel.title")
     parser.add_argument("--content", default="", help="--new: feedAiModel.content")
+    parser.add_argument("--id", type=int, help="--new: 등록할 feedAiModelId (없으면 AUTO_INCREMENT)")
+    parser.add_argument("--active", action="store_true", help="--new: isActive='true'로 등록")
     parser.add_argument("--execute", action="store_true", help="지정 시 실제로 DB에 씀 (기본: 미리보기)")
     args = parser.parse_args()
     if args.new and not args.title:
@@ -94,9 +97,20 @@ def main():
     mysql = Mysql()
     try:
         if args.new:
-            mysql.cursor.execute("SELECT COALESCE(MAX(feedAiModelId), 0) FROM feedAiModel")
-            print(f"\n[신규 모델] feedAiModel 등록 예정: title='{args.title}', isActive='false' "
-                  f"(현재 최대 id={mysql.cursor.fetchone()[0]}, 실제 id는 AUTO_INCREMENT로 결정)")
+            active = "true" if args.active else "false"
+            if args.id is not None:
+                mysql.cursor.execute("SELECT COUNT(*) FROM feedAiModel WHERE feedAiModelId = %s", (args.id,))
+                if mysql.cursor.fetchone()[0]:
+                    raise SystemExit(f"feedAiModelId={args.id} 가 이미 있습니다 (--replace를 쓰세요)")
+                mysql.cursor.execute("SELECT COUNT(*) FROM feedCluster WHERE feedAiModelId = %s", (args.id,))
+                left = mysql.cursor.fetchone()[0]
+                if left:
+                    raise SystemExit(f"feedCluster에 feedAiModelId={args.id} 행이 {left:,}개 남아 있습니다")
+                print(f"\n[신규 모델] feedAiModel 등록 예정: id={args.id}, title='{args.title}', isActive='{active}'")
+            else:
+                mysql.cursor.execute("SELECT COALESCE(MAX(feedAiModelId), 0) FROM feedAiModel")
+                print(f"\n[신규 모델] feedAiModel 등록 예정: title='{args.title}', isActive='{active}' "
+                      f"(현재 최대 id={mysql.cursor.fetchone()[0]}, 실제 id는 AUTO_INCREMENT로 결정)")
         else:
             mysql.cursor.execute("SELECT COUNT(*) FROM feedCluster WHERE feedAiModelId = %s", (args.replace,))
             existing = mysql.cursor.fetchone()[0]
@@ -114,11 +128,14 @@ def main():
         mysql.conn.autocommit(False)
         try:
             if args.new:
-                mysql.cursor.execute(
-                    "INSERT INTO feedAiModel (isActive, title, content) VALUES ('false', %s, %s)",
-                    (args.title, args.content),
-                )
-                model_id = mysql.cursor.lastrowid
+                if args.id is not None:
+                    mysql.cursor.execute("INSERT INTO feedAiModel (feedAiModelId, isActive, title, content) VALUES (%s, %s, %s, %s)",
+                                         (args.id, active, args.title, args.content))
+                    model_id = args.id
+                else:
+                    mysql.cursor.execute("INSERT INTO feedAiModel (isActive, title, content) VALUES (%s, %s, %s)",
+                                         (active, args.title, args.content))
+                    model_id = mysql.cursor.lastrowid
                 print(f"  - feedAiModel 등록: feedAiModelId={model_id}")
             else:
                 model_id = args.replace

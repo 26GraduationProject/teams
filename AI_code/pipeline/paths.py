@@ -23,12 +23,13 @@ VECTORIZED_DIR = os.path.join(OUTPUT, "vectorized")   # 피드 유사 검색 FAI
 
 # feedAiModelId → 폴더명 / 임베딩 모델 / 학습 방식 / 서비스 중인 K (DB feedCluster에 올라간 K)
 # 추천에 채택한 임베딩은 3번 SigLIP 2, K=1000 (채택 모델: pipeline/recommender/recommend.py adopted_recommender)
-# serving_k는 DB feedCluster에 올라간 버전 기준이라 DB를 K=1000으로 교체할 때 함께 변경
+# serving_k는 DB feedCluster에 올라간 버전 기준. 2026-11-07 DB를 비운 뒤 2·3·4번을 K=1000으로 다시 올림 (3번만 isActive)
+# 1번은 DB에 없음 (feedAiModel에 없는 모델은 batch_assign이 건너뜀)
 MODELS = {
     1: {"dir": "1.ViT-L-14_PCA", "label": "ViT-L/14 · PCA", "embedding": "ViT-L/14", "train_mode": "legacy_pca", "serving_k": 500},
-    2: {"dir": "2.ViT-L-14_noPCA", "label": "ViT-L/14 · PCA 제거", "embedding": "ViT-L/14", "train_mode": "realtime", "serving_k": 500},
-    3: {"dir": "3.SigLIP2", "label": "SigLIP 2", "embedding": "ViT-SO400M-14-SigLIP2-378", "train_mode": "realtime", "serving_k": 500},
-    4: {"dir": "4.DINOv2", "label": "DINOv2", "embedding": "dinov2_vitl14", "train_mode": "realtime", "serving_k": 500},
+    2: {"dir": "2.ViT-L-14_noPCA", "label": "ViT-L/14 · PCA 제거", "embedding": "ViT-L/14", "train_mode": "realtime", "serving_k": 1000},
+    3: {"dir": "3.SigLIP2", "label": "SigLIP 2", "embedding": "ViT-SO400M-14-SigLIP2-378", "train_mode": "realtime", "serving_k": 1000},
+    4: {"dir": "4.DINOv2", "label": "DINOv2", "embedding": "dinov2_vitl14", "train_mode": "realtime", "serving_k": 1000},
 }
 
 
