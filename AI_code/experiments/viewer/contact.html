@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연락 분석</title>
+<style>
+  :root { --r0: #2a78d6; --r1: #eb6834; --r2: #1baf7a; --r3: #eda100; --r4: #e87ba4; --r5: #008300; --r6: #6250d6; --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --bar: #2a78d6; --bar2: #eb6834; --soft: #e6ecfb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --r0: #3987e5; --r1: #d95926; --r2: #199e70; --r3: #c98500; --r4: #d55181; --r5: #008300; --r6: #9085e9; --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --bar: #3987e5; --bar2: #d95926; --soft: #252c44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 4px 0 2px; } h2 { font-size: 15px; margin: 0 0 2px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile .l { color: var(--muted); font-size: 12.5px; } .tile .v { font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; } .tile .s { color: var(--muted); font-size: 12px; }
+  .insight { border-left: 3px solid var(--accent); padding: 2px 0 2px 10px; margin: 0 0 12px; font-size: 13.5px; }
+  .row { display: grid; grid-template-columns: 130px 1fr 150px; gap: 10px; align-items: center; padding: 3px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .track { height: 12px; background: var(--line); border-radius: 3px; overflow: hidden; } .track i { display: block; height: 100%; background: var(--bar); border-radius: 3px; }
+  .val { text-align: right; color: var(--muted); }
+  .row.small { opacity: .45; } .row.small .track i { max-width: 100%; }
+  .stack { display: flex; height: 18px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--panel); }
+  .stack i { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; } th:first-child, td:first-child { text-align: left; }
+  select { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 4px 8px; font: inherit; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+  .two .panel { margin: 0; } .two { margin-bottom: 14px; }
+  svg { width: 100%; height: auto; display: block; } svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; } svg line { stroke: var(--line); }
+  .tip { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .filters label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; } .arrow { color: var(--muted); }
+  .grid16 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .mini { border: 1px solid var(--line); border-radius: 8px; padding: 8px 8px 4px; min-width: 0; }
+  .mini.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .mini h4 { margin: 0 0 2px; font-size: 13px; } .mini h4 span { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .mini.few svg { opacity: .55; } .mini .empty { color: var(--muted); font-size: 12.5px; padding: 60px 0; text-align: center; }
+  svg text.faint { opacity: .5; }
+  .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; } .tip b { margin-left: 4px; }
+  .hidden { display: none; }
+  .panel { position: relative; }
+  @media (max-width: 1000px) { .grid16 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .grid16 { grid-template-columns: 1fr; } }
+  .wrap { overflow-x: auto; } .chart { position: relative; }
+  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } .row { grid-template-columns: 90px 1fr 110px; } }
+</style>
+<script src="/nav.js"></script>
+</head>
+<body>
+<main id="main"><div class="note">불러오는 중...</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (v, d = 1) => v == null ? "–" : (v * 100).toFixed(d) + "%";
+const fmt = (n) => n.toLocaleString();
+const ACT = { "view_1": "피드 첫 조회", "view_2": "2번째 조회", "view_3+": "3번째 조회", like: "좋아요", comment: "댓글", scrap: "스크랩" };
+const SEG = ["분산형", "보통형", "집중형", "소량형", "탐색형", "기록 없음"];
+const RANKS = ["1~100위", "101~200위", "201~300위", "301~400위", "401~500위", "501위 밖", "처음 본 클러스터"];
+const RANK_COLOR = RANKS.map((_, i) => `var(--r${i})`);  // 색은 :root의 --r0~--r6 (분류 색 고정 순서)
+const TIERS = ["10회 미만", "10~29회", "30~99회", "100~299회", "300회+"];
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const dir = (k) => k.split(" → ").map(x => TYPE[x] || x).join(" → ");
+
+function bars(rows, max) {
+  return rows.map(r => `<div class="row${r.small ? " small" : ""}"><span>${r.label}</span><span class="track"><i style="width:${r.value / max * 100}%"></i></span><span class="val">${r.text}</span></div>`).join("");
+}
+
+function actionPanel(r, overall) {
+  const el = document.createElement("div"); el.className = "panel";
+  const d = r.actionToContact;
+  const rows = Object.keys(ACT).map(k => ({ label: ACT[k], value: d[k].rate || 0, small: d[k].events < SMALL, text: `${pct(d[k].rate)} · ${fmt(d[k].events)}건${d[k].events < SMALL ? " · 표본 적음" : ""}` }));
+  el.innerHTML = `<h2>어떤 행동 뒤에 연락하나</h2>
+    <p class="note">행동 뒤 ${r.summary.followDays}일 안에 그 작성자에게 첫 연락을 보낸 비율 · 조회는 다음 조회 전에 연락한 경우만 그 단계로 셈 (3번째 조회 뒤 연락이면 3번째에만) · 3번째 조회는 그 뒤 추가 조회 후 연락까지 포함 · 이미 연락한 사이와 본인 피드는 제외 · 상관관계이며 행동이 연락을 만든다는 뜻은 아님${overall ? "" : " · 행동한 유저 유형과 피드 작성자 유형이 선택한 방향인 경우만"}</p>
+    ${overall ? `<p class="insight">첫 조회 뒤 바로 연락하는 비율은 ${pct(d.view_1.rate)}, 두 번째 조회 뒤는 ${pct(d.view_2.rate)}로 비슷하고, 세 번 이상 본 작성자에게는 ${pct(d["view_3+"].rate)}로 올라갑니다. 좋아요 뒤 연락률은 ${pct(d.like.rate)}입니다.</p>` : ""}
+    ${bars(rows, Math.max(...rows.filter(x => !x.small).map(x => x.value), 0.01))}`;
+  return el;
+}
+
+function rankPanel(r, overall) {
+  const el = document.createElement("div"); el.className = "panel";
+  const all = r.contactRanks.all, total = RANKS.reduce((s, k) => s + (all[k] || 0), 0);
+  if (!total) { el.innerHTML = `<h2>연락한 클러스터는 유저 취향의 몇 위였나</h2><p class="note">이 방향은 직전 조회로 연결된 연락이 없음</p>`; return el; }
+  const stack = (d) => {
+    const t = RANKS.reduce((s, k) => s + (d[k] || 0), 0);
+    return `<div class="stack">${RANKS.map((k, i) => `<i title="${k} ${pct((d[k] || 0) / t)}" style="width:${(d[k] || 0) / t * 100}%;background:${RANK_COLOR[i]}"></i>`).join("")}</div>`;
+  };
+  const row = (label, d) => {
+    const t = RANKS.reduce((s, k) => s + (d[k] || 0), 0);
+    return `<tr><td>${label}</td><td>${fmt(t)}</td>${RANKS.map(k => `<td>${pct((d[k] || 0) / t, 0)}</td>`).join("")}</tr>`;
+  };
+  el.innerHTML = `<h2>연락한 클러스터는 유저 취향의 몇 위였나</h2>
+    <p class="note">연락 직전 본 피드의 클러스터가, 그때까지 유저 행동(직전 10분 제외)에서 차지한 순위 · K=${r.k} · 직전 조회로 연결된 연락만</p>
+    ${total < SMALL ? `<p class="note"><b>직전 조회로 연결된 연락이 ${fmt(total)}건뿐이라 아래 비율은 크게 흔들립니다.</b></p>` : ""}
+    <p class="insight"><b>연락의 ${pct((all["처음 본 클러스터"] || 0) / total, 0)}는 이전에 반응한 적 없는 클러스터</b>에서 나옵니다. 상위 100위 안은 ${pct((all["1~100위"] || 0) / total, 0)}입니다.${overall ? " 행동 기반 개인화만으로는 잡히지 않는 몫이 크고, 탐색 비율이 중요하다는 뜻입니다." : ""}</p>
+    <div class="legend">${RANKS.map((k, i) => `<span><i style="background:${RANK_COLOR[i]}"></i>${k}</span>`).join("")}</div>
+    ${stack(all)}
+    <div class="wrap" style="margin-top:12px"><table><thead><tr><th>연락 당시 행동 수</th><th>연락</th>${RANKS.map(k => `<th>${k}</th>`).join("")}</tr></thead><tbody>
+      ${row("전체", all)}${TIERS.filter(t => r.contactRanks.byActivity[t]).map(t => row(t, r.contactRanks.byActivity[t])).join("")}</tbody></table></div>`;
+  return el;
+}
+
+function segmentPanel(r) {
+  const el = document.createElement("div"); el.className = "panel";
+  const s = r.segments, total = SEG.reduce((a, k) => a + (s[k]?.contacts || 0), 0), users = SEG.reduce((a, k) => a + (s[k]?.users || 0), 0);
+  const g = (k, f) => s[k]?.[f] || 0;
+  const core = (g("분산형", "contacts") + g("보통형", "contacts")) / total;
+  const coreUsers = (g("분산형", "users") + g("보통형", "users")) / users;
+  el.innerHTML = `<h2>성향별로 누가 연락하나</h2>
+    <p class="note">${r.segmentAsOf.slice(0, 10)} 시점 성향 기준, 그 뒤 ${r.period[1].slice(0, 10)}까지의 첫 연락 · 기록 없음 = 그 시점까지 행동이 없는 유저 · 유저 수는 보낸 사람 유형으로만 거르고, 연락 수는 선택한 받는 사람 유형에게 보낸 것만</p>
+    ${total ? `<p class="insight">분산형·보통형은 유저의 ${pct(coreUsers, 0)}지만 <b>연락의 ${pct(core, 0)}</b>를 차지합니다.${g("탐색형", "users") ? ` 탐색형은 ${pct(g("탐색형", "contactUsers") / g("탐색형", "users"))}만 연락합니다.` : ""}</p>` : ""}
+    <div class="wrap"><table><thead><tr><th>성향</th><th>유저</th><th>연락한 유저</th><th>연락 유저 비율</th><th>연락 수</th><th>연락 비중</th><th>1인당 연락 (연락 유저)</th><th>직전 조회 연결</th></tr></thead><tbody>
+    ${SEG.filter(k => s[k]).map(k => `<tr><td>${k}</td><td>${fmt(s[k].users)}</td><td>${fmt(s[k].contactUsers)}</td><td>${pct(s[k].contactUsers / s[k].users)}</td><td>${fmt(s[k].contacts)}</td><td>${pct(s[k].contacts / total)}</td><td>${s[k].contactUsers ? (s[k].contacts / s[k].contactUsers).toFixed(1) : "–"}</td><td>${s[k].contacts ? pct(s[k].linked / s[k].contacts) : "–"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  return el;
+}
+
+function directionPanel(all, sender, recipient) {
+  const el = document.createElement("div"); el.className = "panel";
+  const total = all.directions.reduce((a, d) => a + d.contacts, 0);
+  const pick = all.directions.filter(d => { const [s, t] = d.key.split(" → "); return (sender === ALL || s === sender) && (recipient === ALL || t === recipient); });
+  const top = pick.slice(0, 7);
+  el.innerHTML = `<h2>누가 누구에게 연락하나</h2>
+    <p class="note">선택한 범위의 상위 ${top.length}개 방향 · 오른쪽은 첫 연락 수와 직전 피드 조회 연결 비율</p>
+    ${top.length ? bars(top.map(d => ({ label: dir(d.key), value: d.contacts, text: `${fmt(d.contacts)} · ${pct(d.linked / d.contacts, 0)}` })), top[0].contacts) : `<p class="note">연락 없음</p>`}
+    <p class="note" style="margin:8px 0 0">선택한 범위가 전체 첫 연락의 ${pct(pick.reduce((a, d) => a + d.contacts, 0) / total, 0)}</p>`;
+  return el;
+}
+
+function weeklyPanel(r) {
+  const el = document.createElement("div"); el.className = "panel";
+  const w = r.weekly.slice(1, -1);  // 시작·끝의 불완전한 주 제외
+  if (w.length < 2 || !Math.max(...w.map(d => d.contacts))) { el.innerHTML = `<h2>주간 첫 연락 수</h2><p class="note">표시할 주간 데이터 없음</p>`; return el; }
+  const W = 560, H = 200, L = 46, R = 10, T = 8, B = 24, max = Math.max(...w.map(d => d.contacts)) * 1.1;
+  const x = (i) => L + i / (w.length - 1) * (W - L - R), y = (v) => T + (1 - v / max) * (H - T - B);
+  const ticks = [0, .5, 1].map(f => f * max);
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (const t of ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmt(Math.round(t))}</text>`;
+  w.forEach((d, i) => { if (i % 4 === 0) svg += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${d.key.slice(5)}</text>`; });
+  svg += `<path d="${w.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(d.contacts).toFixed(1)}`).join("")}" fill="none" stroke="var(--bar)" stroke-width="2"/></svg>`;
+  el.innerHTML = `<h2>주간 첫 연락 수</h2><p class="note">월요일 시작 주 기준 · 시작과 끝의 불완전한 주 제외</p><div class="chart">${svg}</div>`;
+  return el;
+}
+
+
+// 방향별(4×4) 꺾은선: x = 연락 당시 행동 수 구간, 선 = 순위 구간, y = 그 구간 연락 중 비중
+const MIN_POINT = 20;  // 구간 연락이 이보다 적으면 점을 찍지 않음
+const MIN_CHART = 10;  // 방향 전체 연락이 이보다 적으면 그래프 생략
+const DIR_TYPES = ["photo", "model", "beauty", "company"];
+function rankLines(all, sender, recipient) {
+  const el = document.createElement("div"); el.className = "panel";
+  const W = 300, H = 190, L = 50, R = 26, T = 10, B = 34;
+  const TICK = { "10회 미만": "~9", "10~29회": "10~29", "30~99회": "30~99", "100~299회": "100~299", "300회+": "300+" };
+  const x = (i) => L + i / (TIERS.length - 1) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
+  const chart = (s, t) => {
+    const d = all.rankByDirection[scopeKey(s, t)], key = `${s} → ${t}`;
+    const n = d ? RANKS.reduce((a, k) => a + (d.all[k] || 0), 0) : 0;
+    const sel = (sender === s || sender === ALL) && (recipient === t || recipient === ALL) && !(sender === ALL && recipient === ALL);
+    let body;
+    {
+      const tiers = TIERS.map(tier => { const c = d.byActivity[tier] || {}; return { tier, c, n: RANKS.reduce((a, k) => a + (c[k] || 0), 0) }; });
+      let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${dir(key)} 순위 구간별 연락 비중">`;
+      for (const v of [0, .5, 1]) svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+      tiers.forEach((tr, i) => svg += `<text x="${x(i)}" y="${H - 18}" text-anchor="middle">${TICK[tr.tier]}</text><text x="${x(i)}" y="${H - 5}" text-anchor="middle" class="${tr.n < MIN_POINT ? "faint" : ""}">${fmt(tr.n)}</text>`);
+      RANKS.forEach((rk, j) => {
+        let path = "", pen = false;
+        tiers.forEach((tr, i) => {
+          if (tr.n < MIN_POINT) { pen = false; return; }
+          const v = (tr.c[rk] || 0) / tr.n;
+          path += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true;
+        });
+        svg += `<path d="${path}" fill="none" stroke="${RANK_COLOR[j]}" stroke-width="2" stroke-linejoin="round"/>`;
+        tiers.forEach((tr, i) => {
+          if (tr.n < MIN_POINT) return;
+          const v = (tr.c[rk] || 0) / tr.n;
+          svg += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${RANK_COLOR[j]}" stroke="var(--panel)" stroke-width="2"/>`;
+        });
+      });
+      // 구간별 마우스 영역
+      tiers.forEach((tr, i) => {
+        const w = (W - L - R) / (TIERS.length - 1);
+        svg += `<rect class="hit" data-i="${i}" x="${x(i) - w / 2}" y="${T}" width="${w}" height="${H - T - B}" fill="transparent"/>`;
+      });
+      svg += `</svg>`;
+      body = svg;
+      el._tiers = el._tiers || {}; el._tiers[key] = tiers;
+    }
+    return `<div class="mini${sel ? " sel" : ""}${n && n < 100 ? " few" : ""}" data-key="${key}"><h4>${dir(key)} <span>${fmt(n)}건${n && n < 100 ? " · 표본 적음" : ""}</span></h4>${body}</div>`;
+  };
+  const pairs = DIR_TYPES.flatMap(s => DIR_TYPES.map(t => [s, t]));
+  const linkedOf = (s, t) => { const d = all.rankByDirection[scopeKey(s, t)]; return d ? RANKS.reduce((a, k) => a + (d.all[k] || 0), 0) : 0; };
+  const shown = pairs.filter(([s, t]) => linkedOf(s, t) >= MIN_CHART);
+  const skipped = pairs.length - shown.length;
+  el.innerHTML = `<h2>방향별: 행동 수에 따라 연락 클러스터 순위가 어떻게 바뀌나</h2>
+    <p class="note">위 표를 연락 방향 16개로 나눈 것 · 가로 = 연락 당시 행동 수, 세로 = 그 구간 연락 중 각 순위 구간의 비중 · 가로축 아래 숫자는 구간 연락 수, ${MIN_POINT}건 미만 구간은 점을 찍지 않음 · 보낸 사람 순으로 정렬${skipped ? ` · 직전 조회로 연결된 연락이 ${MIN_CHART}건 미만인 ${skipped}개 방향은 생략` : ""} · 위에서 고른 방향은 테두리로 표시</p>
+    <div class="legend">${RANKS.map((k, i) => `<span><i style="background:${RANK_COLOR[i]}"></i>${k}</span>`).join("")}</div>
+    <div class="grid16">${shown.map(([s, t]) => chart(s, t)).join("")}</div>`;
+  const tip = document.createElement("div"); tip.className = "tip hidden"; el.appendChild(tip);
+  el.querySelectorAll(".mini").forEach(m => m.querySelectorAll(".hit").forEach(h => {
+    h.addEventListener("mousemove", (ev) => {
+      const tr = el._tiers[m.dataset.key][+h.dataset.i];
+      tip.innerHTML = `<div><b>${dir(m.dataset.key)}</b> · 행동 ${tr.tier} · 연락 ${fmt(tr.n)}건</div>` + (tr.n ? RANKS.map((k, j) => `<div><i style="background:${RANK_COLOR[j]}"></i>${k} <b>${pct((tr.c[k] || 0) / tr.n, 0)}</b> (${fmt(tr.c[k] || 0)})</div>`).join("") : "");
+      const box = el.getBoundingClientRect();
+      tip.classList.remove("hidden");
+      let left = ev.clientX - box.left + 14;
+      if (left + tip.offsetWidth > box.width) left -= tip.offsetWidth + 28;
+      tip.style.left = left + "px"; tip.style.top = (ev.clientY - box.top + 14) + "px";
+    });
+    h.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+  }));
+  return el;
+}
+const ALL = "전체";
+const SMALL = 300;  // 행동 건수가 이보다 적으면 비율이 흔들려서 흐리게 표시
+const scopeKey = (a, b) => `${a}→${b}`;
+
+function render(all, sender, recipient) {
+  const main = $("main");
+  const key = scopeKey(sender, recipient), overall = sender === ALL && recipient === ALL;
+  const senders = [ALL, ...new Set(all.scopeOrder.map(k => k.split("→")[0]).filter(x => x !== ALL))];
+  const recipients = [ALL, ...new Set(all.scopeOrder.map(k => k.split("→")[1]).filter(x => x !== ALL))];
+  const opt = (list, v) => list.map(x => `<option value="${x}"${x === v ? " selected" : ""}>${x === ALL ? "전체" : TYPE[x] || x}</option>`).join("");
+  main.innerHTML = `<h1>연락 분석</h1><p class="note">${all.period[0].slice(0, 10)} ~ ${all.period[1].slice(0, 10)} · 첫 연락 = 두 사람 사이 첫 메시지를 보낸 쪽 · 메시지 내용은 사용하지 않음</p>
+    <div class="panel filters"><label>보낸 사람 <select id="senderSel">${opt(senders, sender)}</select></label>
+      <span class="arrow">→</span><label>받는 사람 <select id="recipientSel">${opt(recipients, recipient)}</select></label>
+      <span class="note" style="margin:0">아래 지표가 모두 선택한 방향의 연락만으로 다시 계산됨</span></div>`;
+  const change = () => {
+    const s = $("senderSel").value, t = $("recipientSel").value;
+    try { history.replaceState(null, "", `?from=${encodeURIComponent(s)}&to=${encodeURIComponent(t)}`); } catch (e) {}
+    render(all, s, t);
+  };
+  $("senderSel").onchange = change; $("recipientSel").onchange = change;
+  const r0 = all.scopes[key];
+  if (!r0) {
+    const n = all.directions.find(d => d.key === `${sender} → ${recipient}`)?.contacts || 0;
+    const p = document.createElement("div"); p.className = "panel";
+    p.innerHTML = `<p class="note" style="margin:0">${dir(`${sender} → ${recipient}`)}: 첫 연락 ${fmt(n)}건으로 ${all.minDirectionContacts}건 미만이라 따로 집계하지 않음</p>`;
+    main.append(p, rankLines(all, sender, recipient), directionPanel(all, sender, recipient));
+    return;
+  }
+  // 연락이 없는 주도 0으로 채워 전체와 같은 주 축을 씀
+  const weeks = Object.fromEntries(r0.weekly.map(w => [w.key, w]));
+  const weekly = all.scopes[scopeKey(ALL, ALL)].weekly.map(w => weeks[w.key] || { key: w.key, contacts: 0, linked: 0 });
+  const r = { ...r0, weekly, k: all.k, period: all.period, segmentAsOf: all.segmentAsOf }, s = r.summary;
+  const tiles = document.createElement("div"); tiles.className = "panel";
+  tiles.innerHTML = `<div class="tiles">
+      <div class="tile"><div class="l">첫 연락</div><div class="v">${fmt(s.contacts)}</div><div class="s">${overall ? "" : `전체 첫 연락의 ${pct(s.contacts / all.scopes[scopeKey(ALL, ALL)].summary.contacts)} · `}연락한 유저 ${fmt(s.contactUsers)}명</div></div>
+      <div class="tile"><div class="l">10분 전 상대 피드 조회</div><div class="v">${s.contacts ? pct(s.linked / s.contacts) : "–"}</div><div class="s">${fmt(s.linked)}건 · 나머지는 피드와 연결 불가</div></div>
+      <div class="tile"><div class="l">조회 후 1분 안에 연락</div><div class="v">${s.linked ? pct(s.within1m / s.linked) : "–"}</div><div class="s">연결된 연락 중 · 보자마자 연락</div></div>
+      <div class="tile"><div class="l">행동 유저 중 연락 유저</div><div class="v">${s.activeUsers ? pct(s.activeContactUsers / s.activeUsers) : "–"}</div><div class="s">${sender === ALL ? "" : TYPE[sender] + " "}행동 유저 ${fmt(s.activeUsers)}명${recipient === ALL ? "" : ` 중 ${TYPE[recipient] || recipient}에게 연락`}</div></div>
+    </div>`;
+  main.append(tiles, actionPanel(r, overall), rankPanel(r, overall), rankLines(all, sender, recipient), segmentPanel(r));
+  const two = document.createElement("div"); two.className = "two"; two.append(directionPanel(all, sender, recipient), weeklyPanel(r)); main.appendChild(two);
+}
+
+fetch("/api/contact").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(all => {
+  if (!all.scopes) throw new Error("결과 형식이 예전 버전: experiments/analysis/contact_insights.py를 다시 실행하세요");
+  const q = new URLSearchParams(location.search);
+  render(all, q.get("from") || ALL, q.get("to") || ALL);
+}).catch(e => { $("main").innerHTML = `<div class="note">${e.message}</div>`; });
+</script>
+</body>
+</html>

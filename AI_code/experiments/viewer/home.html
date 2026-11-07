@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>추천 AI 뷰어</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line);
+          border-radius: 10px; padding: 16px; color: inherit; text-decoration: none; transition: border-color .12s; }
+  .card:hover, .card:focus-visible { border-color: var(--accent); }
+  .card h2 { font-size: 16px; margin: 0; }
+  .card p { margin: 0; color: var(--muted); flex: 1; }
+  .card .stat { font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; }
+</style>
+<script src="/nav.js"></script>
+</head>
+<body>
+<main>
+  <h1>추천 AI 뷰어</h1>
+  <p class="lead">피드 클러스터링 결과와 유저 행동을 눈으로 확인하는 내부 도구입니다.</p>
+  <div class="cards">
+    <a class="card" href="/clusters">
+      <h2>클러스터 비교</h2>
+      <p>모델과 K별 클러스터를 대표 이미지로 둘러보고, 같은 피드가 모델마다 어디로 묶이는지 비교합니다.</p>
+      <div class="stat" id="statClusters">불러오는 중...</div>
+    </a>
+    <a class="card" href="/user">
+      <h2>유저 선호</h2>
+      <p>전체 유저 평균 점유율 그래프와, 유저별 선호 클러스터 및 반응한 사진을 봅니다.</p>
+      <div class="stat" id="statUsers">불러오는 중...</div>
+    </a>
+    <a class="card" href="/contact">
+      <h2>연락 분석</h2>
+      <p>어떤 행동 뒤에 연락하는지, 연락이 유저 취향의 몇 위 클러스터에서 나오는지, 성향별로 누가 연락하는지 봅니다.</p>
+      <div class="stat" id="statContact">불러오는 중...</div>
+    </a>
+    <a class="card" href="/recommend">
+      <h2>피드 추천</h2>
+      <p>유저 성향을 분석해 클러스터 배분을 정하고, 그 비율대로 고른 추천 피드 500개를 보여 줍니다.</p>
+      <div class="stat">SigLIP 2 · K=1000</div>
+    </a>
+    <a class="card" href="/tendency">
+      <h2>성향분석(메세지기반)</h2>
+      <p>성향마다 개인 선호 클러스터 수를 바꿔 가며, 실제 연락한 클러스터를 얼마나 맞히는지 바로 확인합니다.</p>
+      <div class="stat">10/1 시점 추천 → 10/31까지 연락이 정답</div>
+    </a>
+    <a class="card" href="/tendency/behavior">
+      <h2>성향분석(행동점유율)</h2>
+      <p>구성은 같고, 추천 클러스터가 이후 전체 활동의 몇 퍼센트를 차지하는지 바로 확인합니다.</p>
+      <div class="stat">10/1 시점 추천 → 10/31까지 활동이 정답</div>
+    </a>
+    <a class="card" href="/prediction">
+      <h2>유저별 예측률</h2>
+      <p>과거 시점으로 예측했을 때 유저별로 실제 연락 클러스터를 얼마나 맞혔는지, 여러 정답·지표로 봅니다.</p>
+      <div class="stat">10/1 시점 예측 → 10/30까지 정답</div>
+    </a>
+  </div>
+</main>
+<script>
+const set = (id, text) => { document.getElementById(id).textContent = text; };
+const getJson = (path) => fetch(path).then(r => r.ok ? r.json() : Promise.reject());
+
+getJson("/api/models").then(models => {
+  const groups = new Set(models.map(m => m.group)).size;
+  set("statClusters", `모델 ${groups}종 · 조합 ${models.length}개`);
+}).catch(() => set("statClusters", "정보를 불러오지 못했습니다"));
+
+const loadUsers = () => fetch("/api/users?limit=1").then(r => {
+  if (r.status === 503) { set("statUsers", "유저 데이터 불러오는 중..."); setTimeout(loadUsers, 4000); return; }
+  if (!r.ok) throw 0;
+  return r.json().then(d => set("statUsers", `행동 기록 유저 ${d.count.toLocaleString()}명`));
+}).catch(() => set("statUsers", "정보를 불러오지 못했습니다"));
+loadUsers();
+
+getJson("/api/contact").then(r => {
+  const t = r.summary;
+  set("statContact", `첫 연락 ${t.contacts.toLocaleString()}건 · 10분 내 조회 ${(t.linked / t.contacts * 100).toFixed(1)}%`);
+}).catch(() => set("statContact", "분석 결과 없음"));
+</script>
+</body>
+</html>

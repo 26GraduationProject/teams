@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>유저 선호 클러스터</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f5bd3; --accent-soft: #e6ecfb;
+    --scrap: #b4441f; --comment: #7a4fc4; --like: #c2336b; --view: #6b6b66;
+    --s-m1: #2a78d6; --s-m2: #eb6834; --s-m3: #1baf7a; --s-m4: #eda100; --s-prod1: #e87ba4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f;
+            --accent: #7f9dff; --accent-soft: #252c44;
+            --scrap: #ff8a5c; --comment: #b69bff; --like: #ff7aa8; --view: #9a9a94;
+            --s-m1: #3987e5; --s-m2: #d95926; --s-m3: #199e70; --s-m4: #c98500; --s-prod1: #d55181; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  header a.nav { color: var(--accent); text-decoration: none; font-size: 13px; }
+  select, input, button.plain { border: 1px solid var(--line); background: var(--panel); color: var(--text);
+         border-radius: 6px; padding: 4px 8px; font: inherit; }
+  button.plain { cursor: pointer; }
+  .spacer { flex: 1; }
+  .layout { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 54px); }
+  aside { border-right: 1px solid var(--line); background: var(--panel); position: sticky; top: 54px;
+          max-height: calc(100vh - 54px); display: flex; flex-direction: column; }
+  aside .controls { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+  aside .controls .row { display: flex; gap: 6px; }
+  aside .controls .row > * { flex: 1; min-width: 0; }
+  aside .count { color: var(--muted); font-size: 12px; }
+  #userList { overflow-y: auto; flex: 1; }
+  .u { display: grid; grid-template-columns: 64px 1fr; gap: 2px 8px; padding: 6px 12px; cursor: pointer;
+       border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .u:hover { background: var(--accent-soft); }
+  .u.on { background: var(--accent-soft); }
+  .u .id { font-weight: 600; }
+  .u .tot { text-align: right; color: var(--muted); font-size: 12px; }
+  .u .mini { grid-column: 1 / -1; display: flex; gap: 8px; font-size: 11.5px; }
+  .u .mini .a-scrap { color: var(--scrap); } .u .mini .a-comment { color: var(--comment); }
+  .u .mini .a-like { color: var(--like); } .u .mini .a-view { color: var(--view); }
+  #more { margin: 8px 12px 12px; }
+  main { padding: 16px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; }
+  .summary h2 { margin: 0; font-size: 18px; }
+  .stat { font-variant-numeric: tabular-nums; }
+  .stat b { font-size: 16px; }
+  .stat span { color: var(--muted); margin-left: 4px; }
+  .dbline { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .dbline code { color: var(--text); }
+  h3 { font-size: 14px; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-weight: 400; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; }
+  .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .card { position: relative; background: var(--bg); border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 4;
+          border: 1px solid var(--line); }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; font-size: 10.5px; color: #fff;
+               background: linear-gradient(transparent, rgba(0,0,0,.6)); font-variant-numeric: tabular-nums; }
+  .badge { position: absolute; top: 4px; left: 4px; font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+           color: #fff; font-weight: 600; }
+  .b-scrap { background: var(--scrap); } .b-comment { background: var(--comment); }
+  .b-like { background: var(--like); } .b-view { background: var(--view); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .tab { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px;
+         padding: 4px 11px; cursor: pointer; font-size: 13px; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  .hidden { display: none !important; }
+  .covhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .chart { position: relative; }
+  .chart h4 { margin: 0 0 4px; font-size: 13px; }
+  .charts.single .chart { max-width: 860px; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .marker { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 3; }
+  .chart .markerlabel { font-size: 11px; fill: var(--text); font-weight: 600; }
+  .covtablewrap { overflow-x: auto; margin-top: 14px; }
+  .covtable { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .covtable th, .covtable td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .covtable th:nth-child(-n+2), .covtable td:nth-child(-n+2) { text-align: left; }
+  .covtable td.kcell { font-weight: 600; }
+  .covtable .sel { background: var(--accent-soft); font-weight: 600; }
+  .covtable i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .chart .grid line { stroke: var(--line); stroke-width: 1; }
+  .chart .axis text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .endlabel { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart .dot { stroke: var(--panel); stroke-width: 2; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
+         border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12);
+         font-variant-numeric: tabular-nums; white-space: nowrap; z-index: 2; }
+  .tip div { display: flex; align-items: center; gap: 6px; }
+  .tip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .tip b { margin-left: auto; padding-left: 10px; }
+  .coverage { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; padding: 10px 12px; margin-bottom: 10px;
+              background: var(--accent-soft); border-radius: 8px; font-variant-numeric: tabular-nums; }
+  .coverage .a-scrap { color: var(--scrap); } .coverage .a-comment { color: var(--comment); }
+  .coverage .a-like { color: var(--like); } .coverage .a-view { color: var(--view); }
+  .tablewrap { overflow-x: auto; }
+  .ctable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .ctable th { text-align: left; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .ctable tr.sub th { font-weight: 400; font-size: 11px; padding-top: 0; }
+  .ctable th.a-scrap { color: var(--scrap); } .ctable th.a-comment { color: var(--comment); }
+  .ctable th.a-like { color: var(--like); } .ctable th.a-view { color: var(--view); }
+  .ctable td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  .ctable tr.crow { cursor: pointer; }
+  .ctable tr.crow:hover td { background: var(--accent-soft); }
+  .ctable td.rank { font-weight: 700; width: 40px; }
+  .ctable td a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .ctable td .n { display: inline-block; min-width: 50px; }
+  .ctable td .p { display: inline-block; min-width: 46px; color: var(--muted); }
+  .ctable td.toggle { color: var(--accent); font-size: 12px; text-align: right; }
+  .ctable tr.cdetail td { background: var(--bg); padding: 10px 8px 14px; white-space: normal; }
+  .note { color: var(--muted); font-size: 12.5px; margin: -4px 0 12px; }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; max-height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) { .strip { grid-template-columns: repeat(4, 1fr); } }
+</style>
+<script src="/nav.js"></script>
+<script src="/charts.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="home" style="cursor:pointer" title="전체 유저 평균으로">유저 선호 클러스터</h1>
+  <span class="spacer"></span>
+  <label class="muted" for="kSel">클러스터 수</label>
+  <select id="kSel"><option value="all" selected>K 전체</option><option value="100">K=100</option><option value="500">K=500</option><option value="1000">K=1000</option></select>
+  <label class="muted" for="top">선호 클러스터</label>
+  <select id="top">
+    <option value="1">상위 1</option><option value="3">상위 3</option><option value="5">상위 5</option>
+    <option value="7">상위 7</option><option value="10">상위 10</option><option value="20" selected>상위 20</option>
+    <option value="50">상위 50</option><option value="100">상위 100</option>
+  </select>
+</header>
+<div class="layout">
+  <aside>
+    <div class="controls">
+      <input id="search" placeholder="userId 검색">
+      <div class="row">
+        <select id="sort" title="정렬">
+          <option value="total">전체 행동순</option><option value="scrap">스크랩순</option>
+          <option value="comment">댓글순</option><option value="like">좋아요순</option><option value="view">조회순</option>
+        </select>
+        <select id="minActions" title="최소 행동 수">
+          <option value="0">전체</option><option value="10" selected>10회+</option>
+          <option value="30">30회+</option><option value="100">100회+</option>
+        </select>
+      </div>
+      <div class="count" id="count"></div>
+    </div>
+    <div id="userList"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+const ACT = { scrap: "스크랩", comment: "댓글", like: "좋아요", view: "조회" };
+const ACT_ORDER = ["scrap", "comment", "like", "view"];
+let current = null, currentCov = null;
+let covAction = "total";
+let activeCoverage = null;
+const selectedK = () => $("kSel").value === "all" ? null : parseInt($("kSel").value);
+
+/* ---------- 누적 점유율 꺾은선 (K별 1개, 모델별 선) ---------- */
+// opts: { title, note, cov, minActions(평균 모드만), reload(action, minActions) → cov }
+function coveragePanel(opts) {
+  const panel = document.createElement("div"); panel.className = "panel";
+  const groupsSeen = [];
+  (opts.cov?.byK || []).forEach(b => b.models.forEach(m => { if (!groupsSeen.some(g => g.group === m.group)) groupsSeen.push(m); }));
+  const minSel = opts.minActions == null ? "" :
+    `<select class="covMin" title="대상 유저 최소 행동 수">${[1, 10, 30, 100].map(v =>
+      `<option value="${v}"${v === opts.minActions ? " selected" : ""}>행동 ${v}회+ 유저</option>`).join("")}</select>`;
+  const note = typeof opts.note === "function" ? opts.note(opts.cov) : opts.note;
+  panel.innerHTML = `<div class="covhead"><h3 style="margin:0">${opts.title}</h3>
+    <select class="covAction">${[["total", "전체 반응"], ...ACT_ORDER.map(a => [a, ACT[a]])].map(([v, l]) =>
+      `<option value="${v}"${v === covAction ? " selected" : ""}>${l}</option>`).join("")}</select>${minSel}
+    <div class="legend">${groupsSeen.map(m => `<span><i style="background:var(--s-${m.group})"></i>${m.label}</span>`).join("")}</div></div>
+    <div class="note">${note}</div>`;
+  const charts = document.createElement("div"); charts.className = "charts";
+  const blocks = (opts.cov?.byK || []).filter(b => selectedK() == null || b.k === selectedK());
+  const topN = parseInt($("top").value);
+  if (!opts.cov) charts.innerHTML = `<div class="empty">그래프를 불러오지 못했습니다</div>`;
+  else if (!blocks.length) charts.innerHTML = `<div class="empty">이 K의 학습 결과가 없습니다</div>`;
+  else for (const b of blocks) charts.appendChild(lineChart(b, topN));
+  charts.classList.toggle("single", blocks.length === 1);
+  panel.appendChild(charts);
+  if (blocks.length) {
+    const smooth = opts.minActions == null;  // 유저 한 명일 때만 평활
+    const rates = rateBlocks(blocks, smooth);
+    const peak = Math.max(...rates.flatMap(b => b.models.filter(m => m.total > 0).flatMap(m => m.curve)), 0.0001);
+    const rateHead = document.createElement("div");
+    rateHead.style.marginTop = "18px";
+    rateHead.innerHTML = `<h3 style="margin:0 0 4px">변화율: 순위가 하나 늘 때 늘어나는 점유율 (%p)</h3>
+      <div class="note">누적 곡선의 기울기입니다. 0에 가까워지는 지점부터는 클러스터를 더 넣어도 점유율이 거의 늘지 않습니다` +
+      (smooth ? " · 유저 한 명은 값이 들쭉날쭉해서 앞뒤 5개 순위 평균으로 표시" : "") + `</div>`;
+    panel.appendChild(rateHead);
+    const rateCharts = document.createElement("div");
+    rateCharts.className = "charts" + (blocks.length === 1 ? " single" : "");
+    const rateOpts = { yMax: niceMax(peak), name: "변화율",
+      fmtTick: (v) => (v * 100).toFixed(v * 100 < 1 ? 2 : 1), fmtValue: (v) => `${(v * 100).toFixed(2)}%p` };
+    for (const b of rates) rateCharts.appendChild(lineChart(b, topN, rateOpts));
+    panel.appendChild(rateCharts);
+  }
+  if (blocks.length) panel.appendChild(coverageTable(blocks, topN));
+  const update = async () => {
+    covAction = panel.querySelector(".covAction").value;
+    const min = panel.querySelector(".covMin") ? parseInt(panel.querySelector(".covMin").value) : null;
+    panel.querySelector(".charts").innerHTML = `<div class="empty">계산 중...</div>`;
+    let cov = null;
+    try { cov = await opts.reload(covAction, min); } catch (e) {}
+    panel.replaceWith(coveragePanel({ ...opts, cov, minActions: min }));
+  };
+  panel.querySelector(".covAction").onchange = update;
+  if (panel.querySelector(".covMin")) panel.querySelector(".covMin").onchange = update;
+  activeCoverage = { panel, opts };
+  return panel;
+}
+
+// K·상위 N 드롭다운이 바뀌었을 때 데이터 재조회 없이 그래프와 표만 다시 그림
+function redrawCoverage() {
+  if (activeCoverage) activeCoverage.panel.replaceWith(coveragePanel(activeCoverage.opts));
+}
+
+function coverageTable(blocks, topN) {
+  const ns = [...new Set([1, 3, 5, 7, 10, 20, 50, 100, topN])].sort((a, b) => a - b);
+  const cell = (m, n) => {
+    const v = m.curve[n - 1];
+    return `<td class="${n === topN ? "sel" : ""}">${v == null ? "–" : (v * 100).toFixed(1) + "%"}</td>`;
+  };
+  const rows = blocks.flatMap(b => b.models.filter(m => m.total > 0).map((m, i) =>
+    `<tr><td class="kcell">${i === 0 ? `K=${b.k}` : ""}</td>
+      <td><i style="background:var(--s-${m.group})"></i>${m.label}</td>${ns.map(n => cell(m, n)).join("")}</tr>`));
+  const wrap = document.createElement("div"); wrap.className = "covtablewrap";
+  wrap.innerHTML = `<table class="covtable"><thead><tr><th>K</th><th>모델</th>${ns.map(n =>
+    `<th class="${n === topN ? "sel" : ""}">상위 ${n}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  return wrap;
+}
+
+function userCoveragePanel() {
+  return coveragePanel({
+    title: "상위 클러스터 수별 누적 점유율",
+    note: "x축 = 선호 순위 1위부터 n위까지의 클러스터 수, y축 = 그 클러스터들이 차지하는 이 유저의 반응 비율",
+    cov: currentCov,
+    reload: async (action) => (currentCov = await api(`/api/user/coverage?userId=${current.userId}&action=${action}`)),
+  });
+}
+
+/* ---------- 첫 화면: 전체 유저 평균 ---------- */
+let avgMin = 10;
+async function showAverage() {
+  current = null;
+  history.replaceState(null, "", "/user");
+  document.querySelectorAll(".u.on").forEach(el => el.classList.remove("on"));
+  const main = $("main");
+  main.innerHTML = `<div class="empty">전체 유저 평균을 계산하는 중... (처음 한 번은 수십 초 걸릴 수 있습니다)</div>`;
+  const load = async (action, min) => {
+    for (;;) {  // 뷰어 시작 직후에는 유저 데이터 로드를 기다림
+      try { return await api(`/api/coverage/avg?action=${action}&minActions=${min}`); }
+      catch (e) { if (!/불러오는 중/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 4000)); }
+    }
+  };
+  let cov = null;
+  try { cov = await load(covAction, avgMin); } catch (e) {}
+  if (current) return;  // 그사이 유저를 골랐으면 그대로 둠
+  const numUsers = (c) => c?.byK?.[0]?.models?.[0]?.numUsers;
+  const panel = coveragePanel({
+    title: "전체 유저 평균 · 상위 클러스터 수별 누적 점유율",
+    note: (c) => `유저마다 누적 점유율 곡선을 구해 평균 낸 값 · 대상: 조건에 맞고 해당 반응이 1회 이상인 유저` +
+      (numUsers(c) ? ` (${numUsers(c).toLocaleString()}명)` : ""),
+    cov, minActions: avgMin,
+    reload: async (action, min) => { avgMin = min; const c = await load(action, min); return c; },
+  });
+  main.innerHTML = "";
+  main.appendChild(panel);
+  main.insertAdjacentHTML("beforeend", `<div class="empty">왼쪽 목록에서 유저를 고르면 그 유저의 선호 클러스터를 볼 수 있습니다.</div>`);
+}
+
+let activeModel = (() => { try { return localStorage.getItem("userViewerModel") || "m1"; } catch (e) { return "m1"; } })();
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) {
+    let msg = await r.text();
+    try { msg = JSON.parse(msg).detail; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function card(item, caption, badge) {
+  const el = document.createElement("div");
+  el.className = "card";
+  el.innerHTML = `<img loading="lazy" src="${thumb(item.url)}" alt="">` +
+    (badge ? `<span class="badge b-${badge}">${ACT[badge]}</span>` : "") +
+    `<div class="cap">${caption}</div>`;
+  return el;
+}
+
+function strip(items, withBadge) {
+  const s = document.createElement("div"); s.className = "strip";
+  if (!items.length) { s.innerHTML = `<div class="muted" style="grid-column:1/-1">없음</div>`; return s; }
+  for (const it of items) s.appendChild(card(it, it.feedId, withBadge ? it.action : null));
+  return s;
+}
+
+async function loadUser(userId) {
+  history.replaceState(null, "", `/user?userId=${userId}`);
+  document.querySelectorAll(".u").forEach(el => el.classList.toggle("on", +el.dataset.id === userId));
+  $("main").innerHTML = `<div class="empty">불러오는 중...</div>`;
+  try {
+    const top = $("top").value;
+    const [data, db, cov] = await Promise.all([
+      api(`/api/user?userId=${userId}&k=${selectedK() ?? 500}&top=${top}`),
+      api(`/api/user/db?userId=${userId}`).catch(() => ({})),
+      api(`/api/user/coverage?userId=${userId}&action=${covAction}`).catch(() => null),
+    ]);
+    current = data; currentCov = cov;
+    render(data, db);
+  } catch (e) {
+    $("main").innerHTML = `<div class="empty">${e.message}</div>`;
+  }
+}
+
+function render(data, db) {
+  const main = $("main"); main.innerHTML = "";
+
+  const sum = document.createElement("div"); sum.className = "panel";
+  const total = ACT_ORDER.reduce((s, a) => s + data.totals[a], 0);
+  sum.innerHTML = `<div class="summary"><h2>userId ${data.userId}</h2>` +
+    ACT_ORDER.map(a => `<div class="stat"><b>${data.totals[a].toLocaleString()}</b><span>${ACT[a]}</span></div>`).join("") +
+    `<div class="stat"><b>${total.toLocaleString()}</b><span>전체 행동 · 반응 피드 ${data.numFeeds.toLocaleString()}개</span></div>` +
+    `<div class="stat"><b>${data.chatContacts.toLocaleString()}</b><span>채팅연계</span></div></div>` +
+    `<div class="dbline">DB userFeedCluster 저장값: ` +
+    (Object.keys(db).length ? Object.entries(db).map(([k, v]) => `feedAiModelId ${k} → <code>${v.join(", ")}</code>`).join(" · ") : "없음") +
+    `</div>`;
+  main.appendChild(sum);
+  main.appendChild(userCoveragePanel());
+
+  const reacted = document.createElement("div"); reacted.className = "panel";
+  reacted.innerHTML = `<h3>이 유저가 반응한 사진 <span class="muted">(스크랩 › 댓글 › 좋아요 › 조회 순, 최대 24장)</span></h3>`;
+  const g = document.createElement("div"); g.className = "grid";
+  for (const it of data.reacted) g.appendChild(card(it, it.feedId, it.action));
+  reacted.appendChild(g);
+  main.appendChild(reacted);
+
+  const panel = document.createElement("div"); panel.className = "panel";
+  const tabs = document.createElement("div"); tabs.className = "tabs";
+  if (!data.models.length) {
+    panel.innerHTML = `<div class="empty">K=${$("kSel").value} 학습 결과가 아직 없습니다 (학습 중이면 끝난 뒤 클러스터 페이지에서 ‘새 결과 불러오기’)</div>`;
+    main.appendChild(panel); return;
+  }
+  if (!data.models.some(m => m.group === activeModel)) activeModel = data.models[0].group;
+  for (const m of data.models) {
+    const b = document.createElement("button");
+    b.className = "tab" + (m.group === activeModel ? " on" : "");
+    b.textContent = m.label;
+    b.onclick = () => { activeModel = m.group; try { localStorage.setItem("userViewerModel", activeModel); } catch (e) {} render(data, db); };
+    tabs.appendChild(b);
+  }
+  panel.appendChild(tabs);
+
+  const m = data.models.find(m => m.group === activeModel);
+  const note = document.createElement("div"); note.className = "note";
+  note.textContent = `K=${m.k}${selectedK() == null ? " 기준 (K 전체 선택 시)" : ""} · ` + `순위 = 행동 횟수 합 · ` +
+    `비율 = 그 클러스터 횟수 ÷ 유저 전체 횟수 · 반응한 클러스터 ${m.numPreferred}개 · ` +
+    `채팅연계 = 첫 연락 10분 전 안에 이 클러스터의 상대 피드를 본 연락 수 (전체 ${m.chatTotal}명 중 표의 클러스터에 ${m.chatInTop}명)` +
+    (m.unmapped ? ` · 이 모델에 결과가 없는 피드 행동 ${m.unmapped}건 제외` : "");
+  panel.appendChild(note);
+
+  // 상위 N개 클러스터 점유율 표 (개별 % / 1위부터 누적 %)
+  const T = m.mappedTotals, allTotal = ACT_ORDER.reduce((t, a) => t + T[a], 0);
+  const pct = (v, d) => d ? (v / d * 100).toFixed(1) + "%" : "–";
+  const cum = { total: 0 }; ACT_ORDER.forEach(a => cum[a] = 0);
+  const rows = m.clusters.map((c, i) => {
+    cum.total += c.score; ACT_ORDER.forEach(a => cum[a] += c[a]);
+    return { c, i, cum: { ...cum } };
+  });
+  if (rows.length) {
+    const last = rows[rows.length - 1].cum;
+    const sumEl = document.createElement("div"); sumEl.className = "coverage";
+    sumEl.innerHTML = `<b>상위 ${rows.length}개 클러스터 누적 점유율</b>` +
+      `<span>전체 <b>${pct(last.total, allTotal)}</b></span>` +
+      ACT_ORDER.map(a => `<span class="a-${a}">${ACT[a]} <b>${T[a] ? pct(last[a], T[a]) : "–"}</b>${T[a] ? ` <span class="muted">(${last[a].toLocaleString()}/${T[a].toLocaleString()})</span>` : ""}</span>`).join("");
+    panel.appendChild(sumEl);
+  }
+
+  const table = document.createElement("table"); table.className = "ctable";
+  table.innerHTML = `<thead><tr><th>순위</th><th>클러스터</th><th>채팅연계</th><th>전체</th>` +
+    ACT_ORDER.map(a => `<th class="a-${a}">${ACT[a]}</th>`).join("") + `<th></th></tr>
+    <tr class="sub"><th></th><th class="muted">누적 점유율</th><th class="muted">연락 수 · 비율</th><th class="muted">횟수 · 비율</th>` +
+    ACT_ORDER.map(() => `<th class="muted">횟수 · 비율</th>`).join("") + `<th></th></tr></thead>`;
+  const tbody = document.createElement("tbody");
+  const cell = (v, d) => v ? `<td><span class="n">${v.toLocaleString()}</span><span class="p">${pct(v, d)}</span></td>` : `<td class="muted">–</td>`;
+  for (const { c, i, cum } of rows) {
+    const tr = document.createElement("tr"); tr.className = "crow";
+    tr.innerHTML = `<td class="rank">${i + 1}</td>
+      <td><a href="/clusters?model=${m.model}&cluster=${c.clusterId}" target="_blank">#${c.clusterId}</a> <span class="muted">${pct(cum.total, allTotal)}</span></td>` +
+      cell(c.chat, m.chatTotal) + cell(c.score, allTotal) + ACT_ORDER.map(a => cell(c[a], T[a])).join("") +
+      `<td class="toggle">사진 ▸</td>`;
+    const detail = document.createElement("tr"); detail.className = "cdetail hidden";
+    const td = document.createElement("td"); td.colSpan = 9; detail.appendChild(td);
+    const open = () => {
+      if (!td.childElementCount) {  // 펼칠 때 처음 한 번만 이미지 생성
+        const pair = document.createElement("div"); pair.className = "pair";
+        const left = document.createElement("div"); left.innerHTML = `<div class="label">유저가 반응한 사진</div>`;
+        left.appendChild(strip(c.mine, true));
+        const right = document.createElement("div"); right.innerHTML = `<div class="label">클러스터 대표 사진 (중심에 가까운 순)</div>`;
+        right.appendChild(strip(c.representative, false));
+        pair.append(left, right); td.appendChild(pair);
+      }
+      const hidden = detail.classList.toggle("hidden");
+      tr.querySelector(".toggle").textContent = hidden ? "사진 ▸" : "사진 ▾";
+    };
+    tr.onclick = (e) => { if (e.target.tagName !== "A") open(); };
+    tbody.append(tr, detail);
+    if (i < 3) open();  // 상위 3개는 펼친 상태로 시작
+  }
+  table.appendChild(tbody);
+  const wrap = document.createElement("div"); wrap.className = "tablewrap"; wrap.appendChild(table);
+  panel.appendChild(wrap);
+  if (!m.clusters.length) panel.insertAdjacentHTML("beforeend", `<div class="empty">이 모델에서 집계된 클러스터가 없습니다</div>`);
+  main.appendChild(panel);
+}
+
+$("top").onchange = () => current ? loadUser(current.userId) : redrawCoverage();
+$("kSel").onchange = () => current ? loadUser(current.userId) : redrawCoverage();
+
+const list = { offset: 0, limit: 100 };
+async function loadList(append) {
+  if (!append) list.offset = 0;
+  const qs = `sort=${$("sort").value}&minActions=${$("minActions").value}&q=${encodeURIComponent($("search").value.trim())}&offset=${list.offset}&limit=${list.limit}`;
+  let data;
+  try { data = await api(`/api/users?${qs}`); }
+  catch (e) {
+    $("userList").innerHTML = `<div class="empty">${e.message}</div>`;
+    if (/불러오는 중/.test(e.message)) setTimeout(() => loadList(false), 5000);
+    return;
+  }
+  $("count").textContent = `${data.count.toLocaleString()}명`;
+  const box = $("userList");
+  if (!append) box.innerHTML = "";
+  box.querySelector("#more")?.remove();
+  for (const u of data.items) {
+    const el = document.createElement("div");
+    el.className = "u" + (current && current.userId === u.userId ? " on" : ""); el.dataset.id = u.userId;
+    el.innerHTML = `<span class="id">${u.userId}</span><span class="tot">${u.total.toLocaleString()}회</span>
+      <span class="mini">${ACT_ORDER.map(a => `<span class="a-${a}">${ACT[a]} ${u[a]}</span>`).join("")}</span>`;
+    el.onclick = () => loadUser(u.userId);
+    box.appendChild(el);
+  }
+  list.offset += data.items.length;
+  if (list.offset < data.count) {
+    const more = document.createElement("button");
+    more.className = "plain"; more.id = "more"; more.textContent = `더 보기 (${(data.count - list.offset).toLocaleString()}명 남음)`;
+    more.onclick = () => loadList(true);
+    box.appendChild(more);
+  }
+}
+let searchTimer;
+$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadList(false), 250); };
+$("search").onkeydown = (e) => { const v = parseInt($("search").value); if (e.key === "Enter" && v) loadUser(v); };
+$("sort").onchange = () => loadList(false);
+$("minActions").onchange = () => loadList(false);
+
+$("home").onclick = showAverage;
+loadList(false);
+const q = new URLSearchParams(location.search).get("userId");
+if (q) loadUser(parseInt(q)); else showAverage();
+</script>
+</body>
+</html>

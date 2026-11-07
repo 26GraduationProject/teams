@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>성향분석</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --accent-soft: #e6ecfb;
+    --s-m1: #2a78d6; --s-m2: #eb6834; --s-m3: #1baf7a; --s-m4: #eda100; --s-prod1: #e87ba4;
+    --s-집중형: #2a78d6; --s-보통형: #eb6834; --s-분산형: #1baf7a; --s-소량형: #eda100; --s-탐색형: #e87ba4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --accent-soft: #252c44;
+      --s-m1: #3987e5; --s-m2: #d95926; --s-m3: #199e70; --s-m4: #c98500; --s-prod1: #d55181;
+      --s-집중형: #3987e5; --s-보통형: #d95926; --s-분산형: #199e70; --s-소량형: #c98500; --s-탐색형: #d55181; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  main { padding: 16px; max-width: 1760px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 0; } h3 { font-size: 14px; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 4px 0 12px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .spacer { flex: 1; }
+  select, button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
+  button:hover { background: var(--accent-soft); }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .simwrap { overflow-x: auto; }
+  table.sim { border-collapse: collapse; width: 100%; min-width: 820px; font-variant-numeric: tabular-nums; }
+  .sim th, .sim td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  .sim th { color: var(--muted); font-size: 12px; font-weight: 500; }
+  .sim th:first-child, .sim td:first-child { text-align: left; }
+  .sim th.sl, .sim td.sl { text-align: left; width: 34%; min-width: 240px; }
+  .sim i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
+  .sim .rate { font-size: 16px; font-weight: 700; }
+  .sim .sub { color: var(--muted); font-size: 12px; }
+  .sim tfoot td { font-weight: 600; border-bottom: 0; }
+  .slider { display: flex; align-items: center; gap: 10px; }
+  .slider input[type=range] { flex: 1; min-width: 150px; accent-color: var(--accent); }
+  .slider input[type=number] { width: 62px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 3px 5px; font: inherit; text-align: right; }
+  #weights { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .wgrid { display: grid; grid-template-columns: 70px minmax(0, 1fr) 34px minmax(0, 1fr) 34px; gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
+  .wgrid .wh { color: var(--muted); font-size: 12px; }
+  .wgrid .wh.span { grid-column: span 2; }
+  .wgrid input[type=range] { width: 100%; accent-color: var(--accent); }
+  .wgrid output { text-align: right; font-weight: 600; }
+  .wgrid input:disabled { opacity: .4; }
+  .wfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 9px; font-size: 12.5px; color: var(--muted); }
+  .wfoot label { color: var(--text); cursor: pointer; }
+  @media (max-width: 720px) { .wgrid { grid-template-columns: 56px minmax(0, 1fr) 30px minmax(0, 1fr) 30px; } }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .charts.single .chart { max-width: 860px; }
+  .chart { position: relative; }
+  .chart h4 { margin: 0 0 4px; font-size: 13px; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .marker { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 3; }
+  .chart .markerlabel { font-size: 11px; fill: var(--text); font-weight: 600; }
+  .chart .grid line { stroke: var(--line); stroke-width: 1; }
+  .chart .axis text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .endlabel { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart .dot { stroke: var(--panel); stroke-width: 2; }
+  .hidden { display: none; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; z-index: 2; }
+  .tip .muted { color: var(--muted); }
+  .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .tip b { margin-left: 12px; float: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+</style>
+<script src="/nav.js"></script>
+<script src="/charts.js"></script>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <div class="head">
+      <h2 id="simTitle">성향별 개인 선호 클러스터 수와 평균 예측률</h2>
+      <span class="spacer"></span>
+      <button id="preset40">모두 40개</button>
+      <button id="presetOld">이전 설정 (20/30/60/100)</button>
+    </div>
+    <div class="note" id="simNote">불러오는 중...</div>
+    <div id="weights" class="hidden"></div>
+    <div class="simwrap"><table class="sim" id="sim"></table></div>
+    <div id="simChart" class="charts" style="margin-top:14px"></div>
+  </section>
+
+  <section class="panel">
+    <div class="head">
+      <h2 id="covTitle">성향별 상위 클러스터 수별 누적 점유율</h2>
+      <select id="label"></select>
+      <select id="action">
+        <option value="total">전체 반응</option><option value="scrap">스크랩</option><option value="comment">댓글</option>
+        <option value="like">좋아요</option><option value="view">조회</option>
+      </select>
+      <select id="topN">
+        <option value="20">상위 20</option><option value="40" selected>상위 40</option><option value="50">상위 50</option><option value="100">상위 100</option>
+      </select>
+      <div class="legend" id="covLegend"></div>
+    </div>
+    <div class="note" id="covNote"></div>
+    <div id="cov" class="charts"></div>
+    <h3 style="margin-top:18px">변화율: 순위가 하나 늘 때 늘어나는 점유율 (%p)</h3>
+    <div class="note">누적 곡선의 기울기입니다. 0에 가까워지는 지점부터는 클러스터를 더 넣어도 점유율이 거의 늘지 않습니다</div>
+    <div id="covRate" class="charts"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const BEHAVIOR = location.pathname.endsWith("/behavior");
+document.title = BEHAVIOR ? "성향분석(행동점유율)" : "성향분석(메세지기반)";
+$("simTitle").textContent = BEHAVIOR ? "성향별 개인 선호 클러스터 수와 평균 활동 점유율 예측" : "성향별 개인 선호 클러스터 수와 평균 예측률 (연락 기준)";
+const LABELS = ["집중형", "보통형", "분산형", "소량형", "탐색형"];
+const PRESET_40 = { 집중형: 40, 보통형: 40, 분산형: 40, 소량형: 40, 탐색형: 40 };
+const PRESET_OLD = { 집중형: 30, 보통형: 60, 분산형: 100, 소량형: 20, 탐색형: 20 };
+const pct = (v) => `${(v * 100).toFixed(1)}%`;
+const signedP = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%p`;
+let sim = null, chosen = { ...PRESET_40 }, labels = [];
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) {
+    let msg = await r.text();
+    try { msg = JSON.parse(msg).detail; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+/* ---------- 예측률 슬라이더: 미리 계산한 표에서 찾기만 하므로 서버 요청 없음 ---------- */
+const overall = (ns) => {
+  const users = labels.reduce((a, l) => a + sim.labels[l].users, 0);
+  const rate = labels.reduce((a, l) => a + sim.labels[l].rate[ns[l]] * sim.labels[l].users, 0) / users;
+  const se = Math.sqrt(labels.reduce((a, l) => a + (sim.labels[l].se[ns[l]] * sim.labels[l].users) ** 2, 0)) / users;
+  return { users, rate, se };
+};
+
+function buildSim() {
+  labels = LABELS.filter(l => sim.labels[l]);
+  const [from, to] = sim.period.map(d => d.slice(5, 10).replace("-", "/"));
+  $("simNote").textContent = `SigLIP 2 · K=${sim.k} · ${from} 시점 행동으로 추천 → ${to}까지 ${BEHAVIOR ? "전체 활동(조회·좋아요·댓글·스크랩)" : "실제 연락"}으로 평가 (리뉴얼 경계로 잡은 10/1 이후 기간) · 유저별 예측률 평균. ` +
+    `예측률은 ${BEHAVIOR ? "평가 기간 활동 중 개인 상위 N개 + 탐색 " + sim.explore + "개 클러스터에서 나온 비율" : "개인 상위 N개 + 탐색 " + sim.explore + "개 안에 연락한 클러스터가 든 비율"}입니다. 클러스터가 많을수록 오르므로 같은 수를 인기순으로 고른 기준선과 함께 보세요. ` +
+    `소량형·탐색형은 반응한 클러스터가 적어 N을 올려도 거의 변하지 않습니다. 피드 500개 배분을 돌리지 않은 값이라 탐색 비율이 낮은 성향은 실제보다 조금 높게 나옵니다. `;
+  $("sim").innerHTML = `<thead><tr><th>성향</th><th>평가 유저</th><th class="sl">개인 선호 클러스터 수 (N)</th><th>평균 예측률</th><th>95% 신뢰구간</th>
+    <th>개인 N개만</th><th>같은 수 인기순</th><th>인기순 대비</th><th>평균 클러스터</th><th>클러스터당 피드</th></tr></thead>
+    <tbody>${labels.map(l => `<tr data-l="${l}"><td><i style="background:var(--s-${l})"></i>${l}</td><td class="users"></td>
+      <td class="sl"><div class="slider"><input type="range" min="1" max="${sim.nMax}" aria-label="${l} 개인 선호 클러스터 수"><input type="number" min="1" max="${sim.nMax}" aria-label="${l} N 직접 입력"></div></td>
+      <td class="rate"></td><td class="ci sub"></td><td class="pers"></td><td class="pop"></td><td class="lift"></td><td class="cnt"></td><td class="per"></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>전체</td><td id="allUsers"></td><td class="sub" id="allVs"></td><td class="rate" id="allRate"></td><td class="sub" id="allCi"></td><td id="allPers"></td><td id="allPop"></td><td id="allLift"></td><td id="allCnt"></td><td id="allPer"></td></tr></tfoot>`;
+  for (const row of $("sim").querySelectorAll("tbody tr")) {
+    const l = row.dataset.l;
+    const [range, num] = row.querySelectorAll("input");
+    const set = (v) => { chosen[l] = Math.min(sim.nMax, Math.max(1, parseInt(v) || 1)); renderSim(); };
+    range.oninput = () => set(range.value);
+    num.onchange = () => set(num.value);
+  }
+  renderSim();
+}
+
+function renderSim() {
+  for (const row of $("sim").querySelectorAll("tbody tr")) {
+    const l = row.dataset.l, d = sim.labels[l], n = chosen[l];
+    const [range, num] = row.querySelectorAll("input");
+    range.value = n; num.value = n;
+    const q = (c) => row.querySelector(c);
+    q(".users").textContent = `${d.users.toLocaleString()}명`;
+    if (!d.users) {
+      for (const c of [".rate", ".ci", ".pers", ".pop", ".lift", ".cnt", ".per"]) q(c).textContent = "–";
+      continue;
+    }
+    q(".rate").textContent = pct(d.rate[n]);
+    q(".ci").textContent = `${pct(Math.max(0, d.rate[n] - 1.96 * d.se[n]))} ~ ${pct(Math.min(1, d.rate[n] + 1.96 * d.se[n]))}`;
+    q(".pers").textContent = pct(d.personal[n]);
+    q(".pop").textContent = pct(d.popular[n]);
+    q(".lift").textContent = signedP(d.rate[n] - d.popular[n]);
+    q(".cnt").textContent = `${d.clusters[n].toFixed(1)}개`;
+    q(".per").textContent = `${(500 / d.clusters[n]).toFixed(1)}개`;
+  }
+  const o = overall(chosen), base = overall(PRESET_40);
+  const avg = (key) => labels.reduce((a, l) => a + sim.labels[l][key][chosen[l]] * sim.labels[l].users, 0) / o.users;
+  $("allUsers").textContent = `${sim.uniqueUsers.toLocaleString()}명`;
+  $("allVs").textContent = `모두 40개 (${pct(base.rate)}) 대비 ${signedP(o.rate - base.rate)}`;
+  $("allRate").textContent = pct(o.rate);
+  $("allCi").textContent = `${pct(o.rate - 1.96 * o.se)} ~ ${pct(o.rate + 1.96 * o.se)}`;
+  $("allPers").textContent = pct(avg("personal"));
+  $("allPop").textContent = pct(avg("popular"));
+  $("allLift").textContent = signedP(o.rate - avg("popular"));
+  $("allCnt").textContent = `${avg("clusters").toFixed(1)}개`;
+  $("allPer").textContent = `${(500 / avg("clusters")).toFixed(1)}개`;
+  drawSimChart();
+}
+
+function drawSimChart() {
+  const block = (key) => ({ k: sim.k, models: labels.map(l => ({ group: l, label: l, total: 1, curve: sim.labels[l][key].slice(1) })) });
+  const peak = Math.max(...["rate", "popular"].flatMap(key => block(key).models.flatMap(m => m.curve)));
+  const chart = (key, title) => lineChart(block(key), null, {
+    title, name: "평균 예측률", yMax: Math.ceil(peak * 5) / 5, right: 110,
+    xTicks: [1, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200],
+    fmtTick: (v) => `${(v * 100).toFixed(0)}%`,
+    markOf: (m) => chosen[m.group],
+  });
+  $("simChart").replaceChildren(
+    chart("rate", "N에 따른 평균 예측률 (점: 지금 고른 N)"),
+    chart("popular", "비교 기준: 같은 수를 유형별 인기순으로 골랐을 때"));
+}
+
+/* ---------- 행동 가중치 (행동점유율 페이지만) ---------- */
+const ACTIONS = [["view", "조회"], ["like", "좋아요"], ["comment", "댓글"], ["scrap", "스크랩"]];
+const allOnes = () => Object.fromEntries(ACTIONS.map(([a]) => [a, 1]));
+const weights = { input: allOnes(), answer: allOnes() };
+let linked = true, weightSeq = 0, weightTimer = null, baseSim = null;
+const wText = (w) => ACTIONS.map(([a]) => w[a]).join(",");
+
+function buildWeights() {
+  $("weights").classList.remove("hidden");
+  $("weights").innerHTML = `<div class="wgrid">
+      <div class="wh">행동</div><div class="wh span">입력 가중치: 개인 선호 순위</div><div class="wh span">정답 가중치: 활동 점유율</div>
+      ${ACTIONS.map(([a, name]) => `<div>${name}</div>` + ["input", "answer"].map(side =>
+        `<input type="range" min="0" max="10" step="0.5" data-side="${side}" data-a="${a}" aria-label="${name} ${side === "input" ? "입력" : "정답"} 가중치"><output data-side="${side}" data-a="${a}"></output>`).join("")).join("")}
+    </div>
+    <div class="wfoot">
+      <label><input type="checkbox" id="wLink" checked> 입력과 정답에 같은 값 적용</label>
+      <button id="wOnes">모두 1</button><button id="wTaste">1·2·3·3 (취향 벡터 기본값)</button>
+      <span id="wStatus">모두 1 (기본값)</span>
+    </div>
+    <div class="wfoot">정답 가중치를 바꾸면 채점 기준 자체가 바뀌므로 숫자를 그대로 비교할 수 없습니다. 입력 효과만 보려면 체크를 풀고 정답을 고정하세요. 성향 분류와 탐색 클러스터는 기본값으로 고정입니다.</div>`;
+  for (const el of $("weights").querySelectorAll("input[type=range]")) {
+    el.oninput = () => {
+      const v = parseFloat(el.value);
+      weights[el.dataset.side][el.dataset.a] = v;
+      if (linked) weights.input[el.dataset.a] = weights.answer[el.dataset.a] = v;
+      syncWeights(); scheduleWeights();
+    };
+  }
+  $("wLink").onchange = () => {
+    linked = $("wLink").checked;
+    if (linked) weights.answer = { ...weights.input };
+    syncWeights(); scheduleWeights();
+  };
+  const preset = (v) => () => {
+    ACTIONS.forEach(([a], i) => { weights.input[a] = v[i]; weights.answer[a] = v[i]; });
+    syncWeights(); scheduleWeights();
+  };
+  $("wOnes").onclick = preset([1, 1, 1, 1]);
+  $("wTaste").onclick = preset([1, 2, 3, 3]);
+  syncWeights();
+}
+
+function syncWeights() {
+  for (const el of $("weights").querySelectorAll("[data-side]")) {
+    const v = weights[el.dataset.side][el.dataset.a];
+    if (el.tagName === "OUTPUT") el.textContent = v;
+    else el.value = v;
+  }
+}
+
+function scheduleWeights() {
+  clearTimeout(weightTimer);
+  $("wStatus").textContent = "계산 중...";
+  weightTimer = setTimeout(applyWeights, 120);
+}
+
+async function applyWeights() {
+  const mine = ++weightSeq;
+  const input = wText(weights.input), answer = wText(weights.answer);
+  if (input === "1,1,1,1" && answer === "1,1,1,1") {
+    sim = baseSim; renderSim();
+    $("wStatus").textContent = "모두 1 (기본값)";
+    return;
+  }
+  if (ACTIONS.every(([a]) => weights.answer[a] === 0)) {
+    $("wStatus").textContent = "정답 가중치가 모두 0이면 계산할 수 없습니다";
+    return;
+  }
+  const slow = setTimeout(() => { if (mine === weightSeq) $("wStatus").textContent = "처음 한 번은 데이터를 불러오느라 1분 정도 걸릴 수 있습니다..."; }, 2000);
+  try {
+    const r = await api(`/api/tendency/behavior-sim?input=${input}&answer=${answer}`);
+    if (mine !== weightSeq) return;
+    const empty = (n) => new Array(n).fill(0);
+    const filled = Object.fromEntries(LABELS.map(l => [l, r.labels[l] ??
+      { users: 0, rate: empty(sim.nMax + 1), se: empty(sim.nMax + 1), personal: empty(sim.nMax + 1), popular: empty(sim.nMax + 1), clusters: empty(sim.nMax + 1) }]));
+    sim = { ...baseSim, uniqueUsers: r.uniqueUsers, labels: filled };
+    renderSim();
+    $("wStatus").textContent = `반영됨 · 입력 ${input.replaceAll(",", "/")} · 정답 ${answer.replaceAll(",", "/")} (조회/좋아요/댓글/스크랩)`;
+  } catch (e) {
+    if (mine === weightSeq) $("wStatus").textContent = e.message;
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+$("preset40").onclick = () => { chosen = { ...PRESET_40 }; renderSim(); };
+$("presetOld").onclick = () => { chosen = { ...PRESET_OLD }; renderSim(); };
+
+/* ---------- 성향별 누적 점유율 ---------- */
+let covSeq = 0;
+async function loadCov() {
+  const mine = ++covSeq;
+  const label = $("label").value, action = $("action").value;
+  $("cov").className = "charts"; $("covRate").innerHTML = ""; $("covLegend").innerHTML = "";
+  $("cov").innerHTML = `<div class="empty">계산 중... (성향별 처음 한 번은 1분 정도 걸릴 수 있습니다)</div>`;
+  let cov = null;
+  for (;;) {
+    try { cov = await api(`/api/coverage/avg?action=${action}&minActions=1&label=${encodeURIComponent(label)}`); break; }
+    catch (e) {
+      if (!/불러오는 중/.test(e.message)) { if (mine === covSeq) $("cov").innerHTML = `<div class="empty">${e.message}</div>`; return; }
+      await new Promise(r => setTimeout(r, 4000));
+      if (mine !== covSeq) return;
+    }
+  }
+  if (mine !== covSeq) return;
+  lastCov = cov;
+  drawCov();
+}
+
+let lastCov = null;
+function drawCov() {
+  const cov = lastCov, topN = parseInt($("topN").value), label = $("label").value;
+  const seen = [];
+  cov.byK.forEach(b => b.models.forEach(m => { if (!seen.some(g => g.group === m.group)) seen.push(m); }));
+  $("covLegend").innerHTML = seen.map(m => `<span><i style="background:var(--s-${m.group})"></i>${m.label}</span>`).join("");
+  const n = cov.byK[0]?.models[0]?.numUsers ?? 0;
+  $("covNote").textContent = `${label === "all" ? "전체 유저" : label} · 유저마다 누적 점유율 곡선을 구해 평균 낸 값 (${n.toLocaleString()}명). ` +
+    `성향은 SigLIP 2 K=1000 기준으로 정한 현재 시점 값이고, 모델과 K가 달라도 같은 유저 묶음입니다.`;
+  $("cov").replaceChildren(...cov.byK.map(b => lineChart(b, topN)));
+  const rates = rateBlocks(cov.byK, false);
+  const peak = Math.max(...rates.flatMap(b => b.models.filter(m => m.total > 0).flatMap(m => m.curve)), 0.0001);
+  const opts = { yMax: niceMax(peak), name: "변화율", fmtTick: (v) => (v * 100).toFixed(v * 100 < 1 ? 2 : 1), fmtValue: (v) => `${(v * 100).toFixed(2)}%p` };
+  $("covRate").replaceChildren(...rates.map(b => lineChart(b, topN, opts)));
+}
+
+$("label").innerHTML = `<option value="all">전체 유저</option>` + LABELS.map(l => `<option value="${l}">${l}</option>`).join("");
+$("label").value = "집중형";
+$("label").onchange = loadCov;
+$("action").onchange = loadCov;
+$("topN").onchange = () => { if (lastCov) drawCov(); };
+
+api(`/api/tendency/sim?target=${BEHAVIOR ? "behavior" : "contact"}`).then(d => { sim = baseSim = d; buildSim(); if (BEHAVIOR) buildWeights(); })
+  .catch(e => { $("simNote").textContent = e.message; });
+loadCov();
+</script>
+</body>
+</html>

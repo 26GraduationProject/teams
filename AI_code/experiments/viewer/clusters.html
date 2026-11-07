@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>클러스터 비교 뷰어</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f5bd3; --accent-soft: #e6ecfb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f;
+            --accent: #7f9dff; --accent-soft: #252c44; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  header a.nav { color: var(--accent); text-decoration: none; font-size: 13px; }
+  select, input, button.plain { border: 1px solid var(--line); background: var(--panel); color: var(--text);
+         border-radius: 6px; padding: 4px 8px; font: inherit; }
+  button.plain { cursor: pointer; }
+  button.plain:disabled { opacity: .4; cursor: default; }
+  .spacer { flex: 1; }
+  main { padding: 14px 16px 40px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+  .bar h2 { font-size: 16px; margin: 0; }
+  .muted { color: var(--muted); }
+  /* 갤러리: 클러스터 카드 */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .ccard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer;
+           transition: border-color .12s, transform .12s; }
+  .ccard:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .ccard.last { outline: 2px solid var(--accent); }
+  .ccard .img { aspect-ratio: 3 / 4; background: var(--bg); }
+  .ccard img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ccard .meta { display: flex; justify-content: space-between; padding: 5px 8px; font-size: 12.5px;
+                 font-variant-numeric: tabular-nums; }
+  .ccard .meta b { font-weight: 600; }
+  /* 상세: 이미지 그리드 */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .card { position: relative; background: var(--panel); border-radius: 6px; overflow: hidden; cursor: pointer;
+          aspect-ratio: 3 / 4; border: 1px solid var(--line); }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 11px; color: #fff;
+               background: linear-gradient(transparent, rgba(0,0,0,.6)); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .hidden { display: none !important; }
+  /* 비교 패널 */
+  #cmp { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 10; }
+  #cmp.on { display: block; }
+  #cmp .box { position: absolute; inset: 3vh 3vw; background: var(--bg); border-radius: 10px; overflow-y: auto; padding: 16px; }
+  #cmp .head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+  #cmp .head img { width: 160px; border-radius: 6px; }
+  #cmp .row { margin-bottom: 16px; }
+  #cmp .row h3 { font-size: 14px; margin: 0 0 6px; }
+  #cmp .row h3 a { color: var(--accent); cursor: pointer; font-weight: 500; margin-left: 6px; }
+  #cmp .strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+  .close { margin-left: auto; }
+  @media (max-width: 720px) {
+    .gallery, .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+    #cmp .strip { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+<script src="/nav.js"></script>
+</head>
+<body>
+<header>
+  <h1>클러스터 비교</h1>
+  <label class="muted" for="modelSel">모델</label>
+  <select id="modelSel"></select>
+  <label class="muted" for="kSel">K</label>
+  <select id="kSel"></select>
+  <button class="plain" id="reload" title="학습이 끝난 결과를 불러옵니다">새 결과 불러오기</button>
+  <span class="spacer"></span>
+  <input id="feedInput" placeholder="feedId로 비교" size="12">
+  <button class="plain" id="feedGo">비교</button>
+  <button class="plain" id="randomFeed">무작위 피드 비교</button>
+</header>
+<main>
+  <div id="galleryView">
+    <div class="bar">
+      <h2 id="gTitle"></h2><span class="muted" id="gSub"></span>
+      <span class="spacer"></span>
+      <select id="gSort"><option value="size">크기순</option><option value="id">번호순</option></select>
+      <input id="gJump" placeholder="클러스터 번호" size="10">
+    </div>
+    <div class="gallery" id="gallery"></div>
+  </div>
+  <div id="detailView" class="hidden">
+    <div class="bar">
+      <button class="plain" id="back">← 클러스터 목록</button>
+      <h2 id="dTitle"></h2><span class="muted" id="dSub"></span>
+      <span class="spacer"></span>
+      <button class="plain" id="prev">← 이전</button>
+      <button class="plain" id="next">다음 →</button>
+      <select id="mode" title="정렬">
+        <option value="nearest">중심에 가까운 순</option>
+        <option value="random">무작위</option>
+        <option value="far">중심에서 먼 순</option>
+      </select>
+      <select id="count"><option>60</option><option>120</option><option>240</option></select>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+<div id="cmp"><div class="box" id="cmpBox"></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+const state = { models: [], model: null, clusters: [], cluster: null, seed: 0 };
+const modelOf = (key) => state.models.find(m => m.key === key);
+const groups = () => [...new Map(state.models.map(m => [m.group, m.groupLabel])).entries()];
+// 그룹/K로 모델 키 찾기 (K가 없으면 500 → 가장 가까운 K)
+function resolveKey(group, k) {
+  const cands = state.models.filter(m => m.group === group);
+  if (!cands.length) return null;
+  return (cands.find(m => m.k === k) || cands.find(m => m.k === 500) || cands[0]).key;
+}
+function renderTabs() {
+  const cur = modelOf(state.model);
+  $("modelSel").innerHTML = groups().map(([g, label]) =>
+    `<option value="${g}"${cur && cur.group === g ? " selected" : ""}>${label}</option>`).join("");
+  $("kSel").innerHTML = state.models.filter(m => cur && m.group === cur.group).map(m =>
+    `<option value="${m.k}"${m.key === state.model ? " selected" : ""}>K=${m.k}</option>`).join("");
+}
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function modelLabel(key) { return state.models.find(m => m.key === key)?.label || key; }
+
+function card(item, caption) {
+  const el = document.createElement("div");
+  el.className = "card";
+  el.innerHTML = `<img loading="lazy" src="${thumb(item.url)}" alt=""><div class="cap">${caption}</div>`;
+  el.onclick = () => openCompare(item.feedId);
+  return el;
+}
+
+/* ---------- URL 상태 ---------- */
+function pushUrl(replace) {
+  const q = new URLSearchParams({ model: state.model });
+  if (state.cluster != null) q.set("cluster", state.cluster);
+  history[replace ? "replaceState" : "pushState"]({ model: state.model, cluster: state.cluster }, "", `/clusters?${q}`);
+}
+window.onpopstate = (e) => {
+  const s = e.state || {};
+  if (s.model && s.model !== state.model) selectModel(s.model, s.cluster ?? null, true);
+  else if (s.cluster != null) showDetail(s.cluster, true);
+  else showGallery(true);
+};
+
+/* ---------- 모델 / 갤러리 ---------- */
+async function selectModel(key, cluster = null, fromHistory = false) {
+  state.model = key;
+  try { localStorage.setItem("viewerModel", JSON.stringify({ model: key })); } catch (e) {}
+  renderTabs();
+  state.clusters = await api(`/api/clusters?model=${key}`);
+  renderGallery();
+  if (cluster != null && state.clusters.some(c => c.clusterId === cluster)) showDetail(cluster, fromHistory);
+  else showGallery(fromHistory);
+}
+
+function sortedClusters() {
+  const list = [...state.clusters];
+  if ($("gSort").value === "id") list.sort((a, b) => a.clusterId - b.clusterId);
+  return list;
+}
+
+function renderGallery() {
+  const m = state.models.find(m => m.key === state.model);
+  $("gTitle").textContent = m.label;
+  $("gSub").textContent = `클러스터 ${m.numClusters}개 · 피드 ${m.numFeeds.toLocaleString()}개 · 대표 이미지 = 중심에 가장 가까운 사진`;
+  const box = $("gallery"); box.innerHTML = "";
+  for (const c of sortedClusters()) {
+    const el = document.createElement("div");
+    el.className = "ccard"; el.dataset.id = c.clusterId;
+    el.innerHTML = `<div class="img"><img loading="lazy" src="${thumb(c.rep.url)}" alt=""></div>
+      <div class="meta"><b>#${c.clusterId}</b><span class="muted">${c.size.toLocaleString()}개</span></div>`;
+    el.onclick = () => showDetail(c.clusterId);
+    box.appendChild(el);
+  }
+}
+
+function showGallery(fromHistory = false) {
+  state.cluster = null;
+  $("detailView").classList.add("hidden");
+  $("galleryView").classList.remove("hidden");
+  if (!fromHistory) pushUrl(!history.state);
+  // 방금 보던 클러스터 카드 표시 + 위치로 스크롤
+  const last = document.querySelector(".ccard.last");
+  if (last) last.scrollIntoView({ block: "center" });
+}
+
+/* ---------- 상세 ---------- */
+async function showDetail(cid, fromHistory = false) {
+  state.cluster = cid; state.seed++;
+  document.querySelectorAll(".ccard").forEach(el => el.classList.toggle("last", +el.dataset.id === cid));
+  $("galleryView").classList.add("hidden");
+  $("detailView").classList.remove("hidden");
+  if (!fromHistory) pushUrl(false);
+  window.scrollTo(0, 0);
+
+  const order = sortedClusters().map(c => c.clusterId);
+  const i = order.indexOf(cid);
+  $("prev").disabled = i <= 0; $("next").disabled = i >= order.length - 1;
+  $("prev").onclick = () => showDetail(order[i - 1]);
+  $("next").onclick = () => showDetail(order[i + 1]);
+
+  const data = await api(`/api/cluster?model=${state.model}&clusterId=${cid}&n=${$("count").value}&mode=${$("mode").value}&seed=${state.seed}`);
+  if (state.cluster !== cid) return;  // 그사이 다른 클러스터로 이동
+  $("dTitle").textContent = `${modelLabel(state.model)} — 클러스터 #${cid}`;
+  $("dSub").textContent = `${data.size.toLocaleString()}개 중 ${data.items.length}개 · ${$("gSort").value === "size" ? "크기" : "번호"} ${i + 1}/${order.length}번째`;
+  const grid = $("grid"); grid.innerHTML = "";
+  if (!data.items.length) grid.innerHTML = `<div class="empty">이미지 없음</div>`;
+  for (const it of data.items) grid.appendChild(card(it, `${it.feedId} · d=${it.distance}`));
+}
+
+/* ---------- 모델 간 비교 ---------- */
+async function openCompare(feedId) {
+  const k = modelOf(state.model)?.k ?? 500;
+  const data = await api(`/api/feed?feedId=${feedId}&k=${k}`);
+  const box = $("cmpBox");
+  box.innerHTML = `<div class="head"><img src="${thumb(data.url)}" alt="">
+    <div><h2 style="margin:0 0 4px;font-size:16px">feedId ${data.feedId}</h2>
+    <div class="muted">이 피드가 모델별로 속한 클러스터와, 그 클러스터의 중심에 가까운 이미지 12장 (K=${k}끼리 비교)</div></div>
+    <button class="plain close" id="cmpClose">닫기</button></div>`;
+  for (const m of data.models) {
+    const row = document.createElement("div"); row.className = "row";
+    if (m.clusterId == null) { row.innerHTML = `<h3>${m.label} — (결과 없음)</h3>`; box.appendChild(row); continue; }
+    row.innerHTML = `<h3>${m.label} — 클러스터 #${m.clusterId} (${m.size.toLocaleString()}개)<a>이 클러스터 열기 →</a></h3>`;
+    row.querySelector("a").onclick = () => { closeCompare(); selectModel(m.model, m.clusterId); };
+    const strip = document.createElement("div"); strip.className = "strip";
+    for (const it of m.items) strip.appendChild(card(it, it.feedId));
+    row.appendChild(strip); box.appendChild(row);
+  }
+  $("cmpClose").onclick = closeCompare;
+  $("cmp").classList.add("on");
+}
+function closeCompare() { $("cmp").classList.remove("on"); }
+
+/* ---------- 이벤트 ---------- */
+$("back").onclick = () => history.state?.cluster != null ? history.back() : showGallery();
+$("gSort").onchange = renderGallery;
+$("gJump").onkeydown = (e) => {
+  const v = parseInt($("gJump").value);
+  if (e.key === "Enter" && state.clusters.some(c => c.clusterId === v)) showDetail(v);
+};
+$("mode").onchange = () => state.cluster != null && showDetail(state.cluster, true);
+$("count").onchange = () => state.cluster != null && showDetail(state.cluster, true);
+$("cmp").onclick = (e) => { if (e.target.id === "cmp") closeCompare(); };
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if ($("cmp").classList.contains("on")) closeCompare(); else if (state.cluster != null) $("back").click(); }
+  if (state.cluster != null && !$("cmp").classList.contains("on") && document.activeElement.tagName !== "INPUT") {
+    if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();
+    if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
+  }
+});
+$("feedGo").onclick = () => { const v = parseInt($("feedInput").value); if (v) openCompare(v).catch(e => alert(e.message)); };
+$("feedInput").onkeydown = (e) => { if (e.key === "Enter") $("feedGo").click(); };
+$("randomFeed").onclick = async () => openCompare((await api("/api/random-feed")).feedId);
+
+(async () => {
+  state.models = await api("/api/models");
+  const p = new URLSearchParams(location.search);
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("viewerModel") || "{}"); } catch (e) {}
+  let want = p.get("model") || saved.model;
+  if (want && !modelOf(want)) want = resolveKey(want.split("_k")[0], 500);  // 예전 링크(model=m3) 호환
+  const start = modelOf(want) ? want : state.models[0].key;
+  const cluster = p.get("cluster") != null ? parseInt(p.get("cluster")) : null;
+  history.replaceState({ model: start, cluster: null }, "", `/clusters?model=${start}`);
+  await selectModel(start, null, true);
+  if (cluster != null) showDetail(cluster);
+})();
+$("modelSel").onchange = () => selectModel(resolveKey($("modelSel").value, modelOf(state.model)?.k));
+$("kSel").onchange = () => selectModel(resolveKey(modelOf(state.model).group, parseInt($("kSel").value)));
+$("reload").onclick = async () => {
+  $("reload").disabled = true; $("reload").textContent = "불러오는 중...";
+  try {
+    const r = await fetch("/api/reload", { method: "POST" }).then(r => r.json());
+    state.models = await api("/api/models");
+    renderTabs();
+    $("reload").textContent = r.loaded.length ? `${r.loaded.length}개 추가됨` : "새 결과 없음";
+  } finally {
+    setTimeout(() => { $("reload").disabled = false; $("reload").textContent = "새 결과 불러오기"; }, 2500);
+  }
+};
+</script>
+</body>
+</html>

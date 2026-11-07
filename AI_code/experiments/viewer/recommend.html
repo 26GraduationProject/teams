@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피드 추천</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --accent-soft: #e6ecfb; --bar: #2a78d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --accent-soft: #252c44; --bar: #3987e5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  .layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 40px); }
+  aside { border-right: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; max-height: 100vh; display: flex; flex-direction: column; }
+  .controls { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+  input, select { width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .count { color: var(--muted); font-size: 12px; }
+  #list { overflow-y: auto; flex: 1; }
+  .u { display: flex; justify-content: space-between; padding: 7px 12px; cursor: pointer; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .u:hover, .u.on { background: var(--accent-soft); } .u b { font-weight: 600; } .u span { color: var(--muted); font-size: 12px; }
+  #more { margin: 8px 12px; padding: 5px; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 6px; cursor: pointer; }
+  main { padding: 16px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 0 0 4px; } .note { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 3px 28px; }
+  .row { display: grid; grid-template-columns: 56px 1fr 92px; gap: 8px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; text-decoration: none; color: inherit; padding: 2px 0; }
+  .row:hover { background: var(--accent-soft); }
+  .row .id { color: var(--accent); font-weight: 600; }
+  .track { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; } .track i { display: block; height: 100%; background: var(--bar); border-radius: 4px; }
+  .row .val { text-align: right; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .tl { color: var(--muted); font-size: 12px; } .tv { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .card { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; aspect-ratio: 3 / 4; background: var(--bg); display: block; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .rank { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 11px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); font-variant-numeric: tabular-nums; }
+  @media (max-width: 720px) { .layout { grid-template-columns: 1fr; } aside { position: static; max-height: 280px; border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+<script src="/nav.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="controls">
+      <input id="search" placeholder="userId 검색 (Enter로 바로 열기)">
+      <select id="labelSel"><option value="all">전체 성향</option></select>
+      <select id="minActions"><option value="1" selected>행동 1회+</option><option value="10">행동 10회+</option><option value="30">행동 30회+</option><option value="100">행동 100회+</option></select>
+      <div class="count" id="count"></div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <main id="main"><div class="empty">왼쪽에서 유저를 고르면 성향 분석과 추천 피드 500개가 나옵니다.</div></main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const LABELS = ["집중형", "보통형", "분산형", "소량형", "탐색형"];
+let currentUser = null, offset = 0, seq = 0, listSeq = 0, feedsShown = 0, lastData = null;
+const FEED_PAGE = 100;  // 썸네일 전송량을 줄이려고 100개씩 표시
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).detail; } catch (e) {} throw new Error(m); }
+  return r.json();
+}
+
+async function loadList(append) {
+  if (!append) offset = 0;
+  const q = encodeURIComponent($("search").value.trim());
+  const mine = ++listSeq;  // 늦게 도착한 이전 응답은 버림
+  if (!append && !$("list").childElementCount) $("list").innerHTML = `<div class="empty">성향 계산 중... (처음 한 번은 1분 정도 걸릴 수 있습니다)</div>`;
+  let d;
+  try { d = await api(`/api/recommend/users?label=${encodeURIComponent($("labelSel").value)}&minActions=${$("minActions").value}&q=${q}&offset=${offset}&limit=100`); }
+  catch (e) {
+    if (mine === listSeq) $("list").innerHTML = `<div class="empty">${e.message}</div>`;
+    return;
+  }
+  if (mine !== listSeq) return;
+  const current = $("labelSel").value;
+  $("labelSel").innerHTML = `<option value="all">전체 성향 (${d.total.toLocaleString()}명)</option>` +
+    LABELS.map(l => `<option value="${l}">${l} (${(d.labelCounts[l] || 0).toLocaleString()}명)</option>`).join("");
+  $("labelSel").value = current;
+  $("count").textContent = `${d.count.toLocaleString()}명`;
+  const box = $("list");
+  if (!append) box.innerHTML = "";
+  box.querySelector("#more")?.remove();
+  for (const u of d.items) {
+    const el = document.createElement("div");
+    el.className = "u" + (u.userId === currentUser ? " on" : ""); el.dataset.id = u.userId;
+    el.innerHTML = `<b>${u.userId}</b><span>${u.label} · ${u.total.toLocaleString()}회</span>`;
+    el.onclick = () => show(u.userId);
+    box.appendChild(el);
+  }
+  offset += d.items.length;
+  if (offset < d.count) {
+    const b = document.createElement("button"); b.id = "more"; b.textContent = `더 보기 (${(d.count - offset).toLocaleString()}명)`;
+    b.onclick = () => loadList(true); box.appendChild(b);
+  }
+}
+
+async function show(userId) {
+  currentUser = userId; const mine = ++seq;
+  history.replaceState(null, "", `/recommend?userId=${userId}`);
+  document.querySelectorAll(".u").forEach(el => el.classList.toggle("on", +el.dataset.id === userId));
+  $("main").innerHTML = `<div class="empty">추천 계산 중... (처음 한 번은 모델을 불러오느라 1분 정도 걸릴 수 있습니다)</div>`;
+  let d;
+  try { d = await api(`/api/recommend?userId=${userId}&n=500`); }
+  catch (e) { if (mine === seq) $("main").innerHTML = `<div class="empty">${e.message}</div>`; return; }
+  if (mine === seq) render(d);
+}
+
+function renderFeeds() {
+  const d = lastData, grid = document.getElementById("feedGrid");
+  const next = d.feeds.slice(feedsShown, feedsShown + FEED_PAGE);
+  grid.insertAdjacentHTML("beforeend", next.map((f, i) => `<div class="card"><img loading="lazy" src="${thumb(f.url)}" alt="">
+      <span class="rank">${feedsShown + i + 1}</span><div class="cap">#${f.clusterId} · ${f.feedId}</div></div>`).join(""));
+  feedsShown += next.length;
+  const more = document.getElementById("feedMore");
+  more.hidden = feedsShown >= d.feeds.length;
+  more.textContent = `다음 ${Math.min(FEED_PAGE, d.feeds.length - feedsShown)}개 보기 (${feedsShown}/${d.feeds.length})`;
+}
+
+function render(d) {
+  lastData = d; feedsShown = 0;
+  const t = d.tendency, pct = (v) => v == null ? "–" : (v * 100).toFixed(1) + "%";
+  const SEX = { female: "여성", male: "남성", nonBinary: "논바이너리" }, PAY = { free: "무페이", pay: "페이", all: "둘 다" };
+  const personal = d.mix.filter(m => m.source === "personal"), explore = d.mix.filter(m => m.source === "explore");
+  const sumSlots = (a) => a.reduce((x, m) => x + m.slots, 0);
+  const maxRatio = Math.max(...d.mix.map(m => m.ratio), 0.01);
+  const shownMix = d.mix.slice(0, 30);
+  const bars = shownMix.map(m => `<a class="row" href="/clusters?model=${d.model}&cluster=${m.clusterId}" target="_blank">
+      <span class="id">#${m.clusterId}</span>
+      <span class="track"><i style="width:${m.ratio / maxRatio * 100}%"></i></span>
+      <span class="val">${m.source === "explore" ? "처음 " : ""}${(m.ratio * 100).toFixed(1)}% · ${m.slots}개</span></a>`).join("");
+  $("main").innerHTML = `
+    <div class="panel"><h2>userId ${d.userId} · 성향: ${t.label}</h2>
+      <p class="note">유형 ${TYPE[t.type] || t.type || "-"} · 성별 ${SEX[t.sex] || "-"} · 페이 ${PAY[t.pay] || "-"} · 지역 ${t.areas}곳 · 분야 ${t.fields}개</p>
+      <div class="tiles">
+        <div class="tile"><div class="tl">총 행동 수</div><div class="tv">${t.totalActions.toLocaleString()}</div><div class="tl">구간 ${t.tier}</div></div>
+        <div class="tile"><div class="tl">K=1000 상위 20개 점유율</div><div class="tv">${pct(t.s20)}</div></div>
+        <div class="tile"><div class="tl">K=1000 상위 40개 점유율 (선호 기준)</div><div class="tv">${pct(t.s40)}</div></div>
+        <div class="tile"><div class="tl">K=1000 상위 50개 점유율</div><div class="tv">${pct(t.s50)}</div></div>
+        <div class="tile"><div class="tl">반응한 적 있는 클러스터</div><div class="tv">${personal.length}개</div><div class="tl">피드 ${sumSlots(personal)}개</div></div>
+        <div class="tile"><div class="tl">처음 보는 클러스터</div><div class="tv">${explore.length}개</div><div class="tl">피드 ${sumSlots(explore)}개</div></div>
+      </div></div>
+    <div class="panel"><h2>클러스터 배분</h2>
+      <p class="note">채택 모델: AI 모델 (연락 데이터 사용, 10월까지 학습) · SigLIP 2 · K=1000 · 모델 비율 상위 ${d.mix.length}개 클러스터에 피드 배분, 클러스터 안은 최신순, 비율 큰 30개만 표시 · "처음" = 이 유저가 반응한 적 없는 클러스터 · 성향은 참고용 (배분에는 안 씀) · 클러스터를 누르면 열립니다</p>
+      <div class="bars">${bars}</div></div>
+    <div class="panel"><h2>추천 피드 ${d.feeds.length}개</h2>
+      <p class="note">이미 반응한 피드, 본인, 이미 연락한 상대, 삭제·성인물·비정상 계정, 다른 언어 작성자 제외 · 작성자당 최대 2개 · 썸네일 전송량을 줄이려고 ${FEED_PAGE}개씩 표시</p>
+      <div class="grid" id="feedGrid"></div>
+      <button id="feedMore" style="margin-top:10px;padding:6px 12px;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:6px;cursor:pointer"></button></div>`;
+  document.getElementById("feedMore").onclick = renderFeeds;
+  renderFeeds();
+}
+
+let timer;
+$("search").oninput = () => { clearTimeout(timer); timer = setTimeout(() => loadList(false), 250); };
+$("search").onkeydown = (e) => { const v = parseInt($("search").value); if (e.key === "Enter" && v) show(v); };
+$("minActions").onchange = () => loadList(false);
+$("labelSel").onchange = () => loadList(false);
+loadList(false);
+const q = new URLSearchParams(location.search).get("userId");
+if (q) show(parseInt(q));
+</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>유저별 예측률</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --accent-soft: #e6ecfb; --bar: #2a78d6; --hit: #1baf7a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --accent-soft: #252c44; --bar: #3987e5; --hit: #199e70; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  h1 { font-size: 18px; margin: 0 0 2px; } h2 { font-size: 15px; margin: 0 0 4px; } .note { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile .label { color: var(--muted); font-size: 12.5px; } .tile .value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; } .tile .sub { color: var(--muted); font-size: 12px; }
+  .wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th.left, td.left { text-align: left; }
+  tr.me td { font-weight: 600; background: var(--accent-soft); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+  select, input { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 4px 8px; font: inherit; }
+  button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  .layout { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(0, 1.3fr); gap: 16px; align-items: start; }
+  .urow { cursor: pointer; } .urow:hover td { background: var(--accent-soft); } .urow.on td { background: var(--accent-soft); font-weight: 600; }
+  .sticky { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
+  .list-scroll { max-height: 640px; overflow-y: auto; }
+  .list-scroll th { position: sticky; top: 0; background: var(--panel); }
+  .ratebar { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; vertical-align: middle; margin-left: 6px; }
+  .ratebar i { display: block; height: 100%; background: var(--bar); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; text-decoration: none; color: inherit; display: block; background: var(--bg); }
+  .card.hit { border-color: var(--hit); box-shadow: 0 0 0 1px var(--hit); }
+  .card img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+  .card .m { padding: 3px 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .card .m b { display: block; font-weight: 600; } .card .m span { color: var(--muted); }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .sticky { position: static; max-height: none; } }
+</style>
+<script src="/nav.js"></script>
+</head>
+<body>
+<main>
+  <div class="panel"><h1>유저별 예측률</h1>
+    <p class="note" id="lead"></p><div class="tiles" id="tiles"></div></div>
+  <div class="panel"><h2>방식별 예측률</h2>
+    <p class="note">예측률 = 유저의 실제 정답 중 상위 클러스터에 든 비율 · 적중 = 정답이 상위 클러스터에 하나라도 든 유저 비율 · 채택한 피드 추천은 맨 위 AI 모델 (연락 데이터 사용)이며, 서비스용은 10월까지 학습한 버전입니다 (이 표는 10/1 시점 비교라 9/15까지 학습한 버전) · 최신순은 모든 유저에게 같은 목록이라 최신 피드가 몰린 클러스터 순서로 평가했고, 정답 연락이 지금 앱의 최신순 화면에서 나왔으므로 최신순에 유리하게 치우친 비교입니다</p>
+    <div class="controls"><label class="note" style="margin:0">정답</label><select id="labelSel"></select></div>
+    <div class="wrap" id="metricTable"></div>
+    <h2 style="margin-top:16px">성향별 AI 모델의 클러스터 수</h2>
+    <p class="note" id="countNote"></p>
+    <div class="wrap" id="countTable"></div></div>
+  <div class="panel" id="cfPanel" hidden><h2>협업 필터링 실험</h2>
+    <p class="note" id="cfNote"></p>
+    <div class="wrap" id="cfTable"></div>
+    <h2 style="margin-top:16px">상대 적중: 실제 연락한 상대를 몇 명 안에서 맞히나</h2>
+    <p class="note" id="ownerNote"></p>
+    <div class="wrap" id="ownerTable"></div></div>
+  <div class="layout">
+    <div class="panel"><h2>유저 목록</h2>
+      <p class="note">예측률 = 유저의 실제 연락 중 예측 상위 N개 클러스터에 속한 비율 (정답: 연락 10분 전 본 피드)</p>
+      <div class="controls">
+        <input id="search" placeholder="userId 검색" size="12">
+        <select id="typeSel"><option value="all">전체 유형</option><option value="photo">작가</option><option value="model">모델</option><option value="beauty">뷰티</option><option value="company">업체</option></select>
+        <select id="sortSel"><option value="rate@20">예측률@20</option><option value="rate@50">예측률@50</option><option value="contactClusters">연락 클러스터 수</option></select>
+        <select id="orderSel"><option value="desc">높은 순</option><option value="asc">낮은 순</option></select>
+        <span class="note" style="margin:0" id="count"></span>
+      </div>
+      <div class="wrap list-scroll"><table><thead><tr><th>유저</th><th class="left">유형</th><th>연락 클러스터</th><th>@20</th><th>@50</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div style="margin-top:8px"><button id="more" hidden>더 보기</button></div>
+    </div>
+    <div class="panel sticky" id="detail"><div class="empty">유저를 누르면 실제 연락 클러스터와 예측 순위가 나옵니다.</div></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const thumb = (u) => u ? `/thumb?url=${encodeURIComponent(u)}` : "";
+const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const LABELS = { contact_10m: "연락 (10분 전 조회)", contact_1h: "연락 (1시간 전 조회)", contact_1d: "연락 (1일 전 조회)", scrap: "스크랩", like: "좋아요" };
+const METHODS = { v2: "AI 모델 (연락 데이터 사용)", v3_behavior_only: "AI 모델 (행동 데이터만)", message: "성향별 AI 모델 (연락 데이터 사용)", behavior: "성향별 AI 모델 (행동 데이터만)", type_popular: "같은 유형이 많이 연락한 클러스터", count: "내가 많이 반응한 클러스터", latest_during: "최신순 (지금 앱, 기간 중 올라온 피드)", latest_before500: "최신순 (10/1 직전 최신 500개)" };
+const COLS = [["recall@20", "예측률 상위 20개"], ["recall@50", "예측률 상위 50개"], ["hit@20", "적중 상위 20개"], ["hit@50", "적중 상위 50개"]];
+let summary, offset = 0, currentUser = null, seq = 0, listSeq = 0;
+
+async function api(p) {
+  const r = await fetch(p);
+  if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).detail; } catch (e) {} throw new Error(m); }
+  return r.json();
+}
+
+function renderSummary() {
+  const c = summary.clusters, s = c.summary.v2, base = c.summary.count, dist = c.v2Rate20Distribution;
+  $("lead").textContent = `${summary.metrics.period[0].slice(0, 10)} 시점 데이터로 예측 → ${summary.metrics.period[1].slice(0, 10)} 전까지 실제 연락과 비교 · K=${c.k} · 평가 유저 ${c.users.toLocaleString()}명 (이 기간 피드 조회 직후 첫 연락이 있는 유저)`;
+  const tile = (l, v, sub) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`;
+  $("tiles").innerHTML = tile("평균 예측률 @20", pct(s[20].rateMean), `행동 횟수 ${pct(base[20].rateMean)}`) +
+    tile("평균 예측률 @50", pct(s[50].rateMean), `행동 횟수 ${pct(base[50].rateMean)}`) +
+    tile("@20 하나도 못 맞힌 유저", pct(dist["0%"]), "예측률 0%") +
+    tile("@20 예측률 50% 이상 유저", pct(dist["50-100%"]), `25~50%: ${pct(dist["25-50%"])}`);
+  $("labelSel").innerHTML = Object.keys(summary.metrics.labels).map(k => `<option value="${k}">${LABELS[k] || k} · ${summary.metrics.labels[k].users.toLocaleString()}명</option>`).join("");
+  renderMetrics();
+}
+
+function renderCounts() {
+  const tm = summary.tendencyModels;
+  if (!tm) { $("countNote").textContent = "train_tendency_model.py 결과가 없습니다"; return; }
+  const c = tm.labels[$("labelSel").value], order = ["집중형", "보통형", "분산형", "소량형", "탐색형"];
+  const by = (v, b) => c.byTendency[v][b];
+  $("countNote").textContent = `${tm.holdout[0].slice(5, 10).replace("-", "/")}~${tm.holdout[1].slice(5, 10).replace("-", "/")} 결과로 정한 성향별 개수 · 표의 상위 20개·50개는 이 개수의 평균 예산입니다 (이 정답 기준 실제 평균: 연락 ${c.meanClusters.message[20]}개·${c.meanClusters.message[50]}개, 행동 ${c.meanClusters.behavior[20]}개·${c.meanClusters.behavior[50]}개) · 괄호는 그 성향 평가 유저의 예측률`;
+  const cell = (v, b, l) => { const d = by(v, b)[l]; return `<td>${tm.counts[v][b][l]}개${d ? ` (${pct(d.recall)})` : ""}</td>`; };
+  $("countTable").innerHTML = `<table><thead><tr><th>성향</th><th>연락 사용 · 평균 20</th><th>연락 사용 · 평균 50</th><th>행동만 · 평균 20</th><th>행동만 · 평균 50</th></tr></thead><tbody>` +
+    order.map(l => `<tr><td>${l}</td>${cell("message", 20, l)}${cell("message", 50, l)}${cell("behavior", 20, l)}${cell("behavior", 50, l)}</tr>`).join("") + `</tbody></table>`;
+}
+
+const CF_ROWS = { v5_message: "AI 모델 + 협업 필터링 (연락 데이터 사용)", v2: "AI 모델 (연락 데이터 사용)", v5_behavior: "AI 모델 + 협업 필터링 (행동 데이터만)", v3_behavior_only: "AI 모델 (행동 데이터만)",
+  cf_owner: "협업 필터링만 (작성자 기준)", cf_cluster: "협업 필터링만 (클러스터 기준)", type_popular: "같은 유형이 많이 연락한 클러스터" };
+
+function renderCf() {
+  const cf = summary.cf;
+  if (!cf) return;
+  $("cfPanel").hidden = false;
+  const c = cf.labels[$("labelSel").value];
+  $("cfNote").textContent = `비슷한 유저가 본 클러스터·작성자를 점수로 사용 · 처음 보는 클러스터 = 그 전까지 반응한 적 없는 클러스터로 간 연락 중 상위 50개로 맞힌 비율 (${c.firstSeenUsers.toLocaleString()}명)`;
+  $("cfTable").innerHTML = `<table><thead><tr><th>방식</th><th>예측률 상위 20개</th><th>예측률 상위 50개</th><th>적중 상위 20개</th><th>적중 상위 50개</th><th>처음 보는 클러스터</th></tr></thead><tbody>` +
+    Object.entries(CF_ROWS).map(([m, l]) => { const v = c.mean[m]; return `<tr><td>${l}</td><td>${pct(v["recall@20"])}</td><td>${pct(v["recall@50"])}</td><td>${pct(v["hit@20"])}</td><td>${pct(v["hit@50"])}</td><td>${c.firstSeenAt50[m] == null ? "–" : pct(c.firstSeenAt50[m])}</td></tr>`; }).join("") + `</tbody></table>`;
+  const o = cf.owners, ns = [50, 100, 250, 500];
+  $("ownerNote").textContent = `연락 (10분 전 조회) 기준 ${o.users.toLocaleString()}명 · 이미 연락한 상대, 본인, 다른 언어 작성자 제외 · 현재 피드 추천 500개에는 평균 ${o.ruleOwnersMean}명이 들어 있습니다`;
+  const row = (l, k) => `<tr><td>${l}</td>${ns.map(n => `<td>${pct(o.mean[`${k}@${n}`])}</td>`).join("")}<td>${pct(o.mean[`${k}@rule`])}</td></tr>`;
+  $("ownerTable").innerHTML = `<table><thead><tr><th>상대를 고르는 방식</th>${ns.map(n => `<th>상위 ${n}명</th>`).join("")}<th>현재 추천과 같은 ${o.ruleOwnersMean}명</th></tr></thead><tbody>` +
+    row("내가 많이 반응한 작성자", "mine") + row("협업 필터링", "cf") + row("같은 유형이 많이 본 작성자", "popular") +
+    `<tr class="me"><td>현재 피드 추천 (성향 규칙)</td>${ns.map(() => "<td>–</td>").join("")}<td>${pct(o.mean.rule)}</td></tr></tbody></table>`;
+}
+
+function renderMetrics() {
+  renderCounts();
+  renderCf();
+  const r = structuredClone(summary.metrics.labels[$("labelSel").value]);
+  const tm = summary.tendencyModels, tl = tm?.labels[$("labelSel").value];
+  for (const v of ["message", "behavior"]) r.mean[v] = tl?.mean[v] ?? {};
+  const fmt = (k, v) => pct(v);
+  const best = {};
+  for (const [k] of COLS) {
+    const vals = Object.keys(METHODS).map(m => r.mean[m][k] ?? 0);
+    best[k] = Math.max(...vals);
+  }
+  $("metricTable").innerHTML = `<table><thead><tr><th>방식</th>${COLS.map(([, l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>` +
+    Object.entries(METHODS).map(([m, l]) => `<tr class="${m === "v2" ? "me" : ""}"><td>${l}</td>${COLS.map(([k]) =>
+      `<td${r.mean[m][k] === best[k] ? ' style="color:var(--accent);font-weight:700"' : ""}>${fmt(k, r.mean[m][k])}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;
+}
+
+const bar = (v) => `<span class="ratebar"><i style="width:${v * 100}%"></i></span>`;
+async function loadList(append) {
+  const mine = ++listSeq;  // 늦게 도착한 이전 요청의 응답은 버림
+  if (!append) offset = 0;
+  const d = await api(`/api/prediction/users?sort=${encodeURIComponent($("sortSel").value)}&order=${$("orderSel").value}&type=${$("typeSel").value}&q=${encodeURIComponent($("search").value.trim())}&offset=${offset}&limit=100`);
+  if (mine !== listSeq) return;
+  if (!append) $("rows").innerHTML = "";
+  $("count").textContent = `${d.count.toLocaleString()}명`;
+  for (const u of d.items) {
+    const tr = document.createElement("tr");
+    tr.className = "urow" + (u.userId === currentUser ? " on" : ""); tr.dataset.id = u.userId;
+    tr.innerHTML = `<td>${u.userId}</td><td class="left">${TYPE[u.type] || u.type || "-"}</td><td>${u.contactClusters}</td>
+      <td>${pct(u["rate@20"], 0)}${bar(u["rate@20"])}</td><td>${pct(u["rate@50"], 0)}</td>`;
+    tr.onclick = () => showUser(u.userId);
+    $("rows").appendChild(tr);
+  }
+  offset += d.items.length;
+  $("more").hidden = offset >= d.count;
+  $("more").textContent = `더 보기 (${(d.count - offset).toLocaleString()}명)`;
+}
+
+async function showUser(id) {
+  currentUser = id; const mine = ++seq;
+  history.replaceState(null, "", `/prediction?userId=${id}`);
+  document.querySelectorAll(".urow").forEach(el => el.classList.toggle("on", +el.dataset.id === id));
+  $("detail").innerHTML = `<div class="empty">불러오는 중...</div>`;
+  let u;
+  try { u = await api(`/api/prediction/user?userId=${id}`); }
+  catch (e) { if (mine === seq) $("detail").innerHTML = `<div class="empty">${e.message}</div>`; return; }
+  if (mine !== seq) return;
+  const card = (c, sub, hit) => `<a class="card${hit ? " hit" : ""}" href="/clusters?model=m3_k500&cluster=${c.clusterId}" target="_blank">
+    <img loading="lazy" src="${thumb(c.url)}" alt=""><div class="m"><b>#${c.clusterId}</b><span>${sub}</span></div></a>`;
+  $("detail").innerHTML = `<h2>userId ${u.userId} · ${TYPE[u.type] || u.type || "유형 없음"} <a href="/recommend?userId=${u.userId}" style="font-size:12.5px;color:var(--accent);text-decoration:none;font-weight:400;margin-left:8px">현재 추천 보기 →</a></h2>
+    <p class="note">예측률 @20 <b>${pct(u["rate@20"])}</b> (행동 횟수 ${pct(u["baselineRate@20"])}) · @50 ${pct(u["rate@50"])} · 대표 이미지 = 클러스터 중심에 가장 가까운 사진</p>
+    <h2 style="margin-top:12px">실제 연락한 클러스터 ${u.actual.length}개 <span class="note">(비중 · 예측 순위 / 500)</span></h2>
+    <div class="cards" style="margin:8px 0 16px">${u.actual.map(a => card(a, `${pct(a.share, 0)} · ${a.rank}위`, a.rank <= 20)).join("")}</div>
+    <h2>예측 상위 20개 <span class="note">(배분 비율 · 초록 테두리 = 실제 연락한 클러스터)</span></h2>
+    <div class="cards" style="margin-top:8px">${u.predicted.map(p => card(p, pct(p.ratio), p.hit)).join("")}</div>`;
+}
+
+let timer;
+$("search").oninput = () => { clearTimeout(timer); timer = setTimeout(() => loadList(false), 250); };
+["typeSel", "sortSel", "orderSel"].forEach(id => $(id).onchange = () => loadList(false));
+$("more").onclick = () => loadList(true);
+$("labelSel").onchange = renderMetrics;
+(async () => {
+  try { summary = await api("/api/prediction/summary"); renderSummary(); await loadList(false); }
+  catch (e) { $("lead").textContent = e.message; }
+  const q = new URLSearchParams(location.search).get("userId");
+  if (q) showUser(parseInt(q));
+})();
+</script>
+</body>
+</html>

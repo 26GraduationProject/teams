@@ -1,0 +1,26 @@
+# 접속 정보 (DB 등)
+.env
+.env.*
+
+# 데이터·결과 전체: 유저 행동·연락 캐시, 유저 사진 썸네일, DB 백업, 임베딩(7GB), 모델 파일
+output/
+
+# 실험 서버의 모델 파일 (중심점 등 학습 결과)
+experiments/server/models/
+
+# 개인 편집기 설정
+.vscode/
+
+# 파이썬
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# 대용량·바이너리 결과물이 다른 위치에 생겨도 올라가지 않게
+*.pkl
+*.npz
+*.npy
+*.pt
+*.pth
+*.index
+*.log
