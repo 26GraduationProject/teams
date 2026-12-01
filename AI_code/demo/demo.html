@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진에서 피드까지</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* 흰 인화지 톤. 강조는 그리스펜슬 빨강 한 가지. 발표 화면이라 기기 다크 모드와 상관없이 흰 바탕 */
+  :root {
+    color-scheme: light;
+    --backdrop: #ffffff; --paper: #ffffff; --ink: #1f2430; --graphite: #667085; --rule: #e8ebf1; --sheet: #f1f3f7;
+    --steel: #3461c7; --blue: #3461c7; --blue-deep: #2a4fa6; --blue-soft: #eef3fc; --blue-line: #d6e1f6; --grease: #d23a2e; --veil: #f5f6f8;
+    --ease-out: cubic-bezier(.23, 1, .32, 1); --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--backdrop); color: var(--ink); font: 17px/1.6 "Pretendard Variable", "Pretendard", "Noto Sans KR", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: anywhere; }
+  body .site-nav { display: none !important; }  /* 발표 화면이라 분석 뷰어 메뉴는 숨김 */
+  main { max-width: 1320px; margin: 0 auto; padding: 28px 40px 48px; }
+
+  /* 필름 띠: 다섯 칸, 지금 칸만 먹으로 채움 */
+  .strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px; background: var(--blue-soft); border-radius: 16px; margin-bottom: 40px; }
+  .frame { appearance: none; background: none; border: 0; border-radius: 11px; color: #5b6478; font: inherit; text-align: left; padding: 10px 14px 12px; cursor: pointer; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; }
+  .frame .no { font-size: 26px; font-weight: 600; line-height: 1; }
+  .frame .name { font-size: 15px; font-weight: 500; }
+  .frame.past { color: var(--blue-deep); }
+  .frame { transition: background-color 220ms ease, color 220ms ease; }
+  .frame.now { background: var(--blue); color: #fff; box-shadow: 0 6px 16px -8px rgba(52, 97, 199, .55); }
+  @media (hover: hover) and (pointer: fine) { .frame:not(.now):hover { background: #fff; } }
+  .frame:focus-visible, button:focus-visible, .drop:focus-visible { outline: 3px solid var(--steel); outline-offset: 2px; }
+
+  /* 단계 전환: 새 단계가 살짝 떠오르며 나타남 (단계마다 한 번) */
+  section { display: none; }
+  section.on { display: block; animation: enter 420ms var(--ease-out) both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+  h1 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.18; letter-spacing: -.025em; font-weight: 650; margin: 0 0 12px; max-width: 24em; text-wrap: balance; }
+  .lede { color: var(--graphite); font-size: 18px; max-width: 40em; margin: 0 0 28px; text-wrap: pretty; }
+  h2 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  .small { color: var(--graphite); font-size: 14px; }
+
+  /* 사진 */
+  .photo { position: relative; aspect-ratio: 3 / 4; background: var(--sheet); overflow: hidden; }
+  /* 사진은 다 받아진 뒤 흐림이 걷히며 나타남 (한 장씩 툭툭 뜨지 않게) */
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; filter: blur(6px); transform: scale(1.02);
+    transition: opacity 500ms var(--ease-out), filter 500ms var(--ease-out), transform 700ms var(--ease-out); }
+  .photo img.in { opacity: 1; filter: none; transform: none; }
+  .sheet { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .sheet .photo { border-radius: 10px; }
+  .assign > .photo, .rank .photo { border-radius: 12px; }
+  .rank .photo { border-radius: 8px; }
+  .sheet .age { position: absolute; left: 6px; bottom: 5px; font-size: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  body.blur .photo img, body.blur .photo img.in { filter: blur(10px); transform: scale(1.1); }
+
+  /* 그리스펜슬 동그라미: 손으로 친 표시. 이 페이지에서 유일한 장식 */
+  .mark { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); pointer-events: none; overflow: visible; }
+  .mark path { fill: none; stroke: var(--grease); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .7s .15s cubic-bezier(.65, 0, .35, 1) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mark path { animation: none; stroke-dashoffset: 0; } }
+
+  /* 1단계 */
+  .upload { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 48px; align-items: start; }
+  .drop { display: flex; align-items: center; justify-content: center; text-align: center; aspect-ratio: 3 / 4; border: 2px dashed #b9c6e3; color: #5b6478; cursor: pointer; background: var(--veil); padding: 24px; font-size: 16px; border-radius: 18px; overflow: hidden; }
+  .drop.over { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .drop img { width: 100%; height: 100%; object-fit: cover; }
+  .status { margin-top: 18px; color: var(--graphite); font-size: 15px; min-height: 1.6em; }
+
+  /* 2단계 */
+  .assign { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 48px; align-items: start; }
+  .process { list-style: none; margin: 0 0 32px; padding: 0; border-top: 1px solid var(--rule); }
+  .process li { display: grid; grid-template-columns: 1fr minmax(220px, 300px); gap: 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .process .what { font-size: 17px; } .process .what span { display: block; color: var(--graphite); font-size: 14px; }
+  .vec { display: flex; gap: 3px; align-items: center; height: 48px; }
+  .vec i { flex: 1; border-radius: 3px; background: var(--blue); transform-origin: center; animation: grow 520ms var(--ease-out) both; }
+  @keyframes grow { from { transform: scaleY(.05); opacity: .3; } }
+  .near { font-size: 15px; line-height: 1.8; } .near b { font-weight: 600; color: var(--blue-deep); }
+  .cluster-no { font-size: 56px; font-weight: 650; color: var(--blue); letter-spacing: -.03em; line-height: 1; animation: settle 600ms 260ms var(--ease-out) both; }
+  @keyframes settle { from { opacity: 0; filter: blur(4px); transform: translateY(6px); } }
+  .process li { animation: enter 420ms var(--ease-out) both; }
+  .process li:nth-child(2) { animation-delay: 90ms; } .process li:nth-child(3) { animation-delay: 170ms; }
+
+  /* 3단계 */
+  .who { display: grid; grid-template-columns: auto 1fr; gap: 8px 32px; align-items: baseline; margin-bottom: 28px; padding: 18px 22px; background: var(--blue-soft); border-radius: 16px; }
+  @media (max-width: 900px) { .who { grid-template-columns: 1fr; } }
+  .who .t { font-size: 32px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+  .who .bio { margin: 0; color: var(--graphite); font-size: 16px; line-height: 1.65; max-width: 46em; text-wrap: pretty; }
+  .ranks { border-top: 1px solid var(--blue-line); }
+  .rank { display: grid; grid-template-columns: 52px 72px 1fr 140px; gap: 18px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .rank .r { font-size: 20px; font-weight: 600; color: #9aa3b5; }
+  .rank .photo { width: 72px; overflow: visible; }
+  .rank .photo img { border-radius: 8px; }
+  .bar { height: 12px; background: var(--blue-soft); border-radius: 999px; overflow: hidden; }
+  /* 막대는 왼쪽에서 자라남 (순위마다 조금씩 늦게) */
+  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5b84e0, var(--blue)); transform-origin: left; animation: fillbar 800ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 14) * 45ms + 120ms); }
+  @keyframes fillbar { from { transform: scaleX(0); } }
+  .rank .meta { font-size: 13.5px; color: var(--graphite); margin-top: 4px; }
+  .rank .meta .new { color: var(--grease); }
+  .rank .v { text-align: right; } .rank .v b { font-size: 22px; } .rank .v span { display: block; font-size: 13.5px; color: var(--graphite); }
+  .rank.hit .r { color: var(--grease); }
+  /* 3단계 유저 고르기 */
+  .picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -8px 0 30px; }
+  .picker-label { color: var(--graphite); font-size: 15px; margin-right: 6px; }
+  .chip, .pick-other { appearance: none; font: inherit; font-size: 15px; font-weight: 550; color: var(--blue-deep); background: #fff; border: 1px solid var(--blue-line); border-radius: 999px; padding: 8px 16px; cursor: pointer;
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 160ms var(--ease-out); }
+  .chip small { font-size: 13px; font-weight: 450; margin-left: 8px; opacity: .7; }
+  .chip.on, .pick-other.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .chip:active { transform: scale(.97); }
+  .pick-other { max-width: 280px; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .pick-other.on { background-color: var(--blue); }
+  @media (hover: hover) and (pointer: fine) { .chip:not(.on):hover, .pick-other:not(.on):hover { background-color: var(--blue-soft); } }
+  .chip:focus-visible, .pick-other:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .loading { opacity: .35; transition: opacity 200ms ease; pointer-events: none; }
+
+  /* 4단계 */
+  .fill { display: grid; grid-template-columns: 190px 1fr; gap: 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+  .fill:first-of-type { border-top: 1px solid var(--blue-line); }
+  .fill .n { font-size: 44px; font-weight: 650; color: var(--blue); line-height: 1; letter-spacing: -.02em; }
+  .fill .n small { font-size: 15px; font-weight: 500; color: var(--graphite); margin-left: 4px; letter-spacing: 0; }
+
+  /* 5단계 */
+  /* 5단계: 최종 비교 화면을 그대로 띄움 (같은 서버의 /compare) */
+  .final { display: block; width: 100%; height: calc(100vh - 150px); min-height: 560px; border: 0; background: var(--backdrop); }
+  body.last main { padding-bottom: 0; } body.last .pager { margin-top: 12px; }
+
+  .pager { display: flex; justify-content: space-between; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--rule); }
+  .pager button { appearance: none; background: #fff; border: 1px solid var(--blue-line); color: var(--blue-deep); font: inherit; font-weight: 550; padding: 11px 24px; border-radius: 999px; cursor: pointer; transition: transform 160ms var(--ease-out); }
+  .pager button:active, .frame:active { transform: scale(.97); }
+  .pager button.fwd { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 8px 20px -10px rgba(52, 97, 199, .6); }
+  .wait { color: var(--graphite); padding: 48px 0; }
+  .drop { transition: border-color 200ms ease, color 200ms ease, background-color 200ms ease; }
+
+  /* 움직임 줄이기: 위치·크기 변화는 빼고 짧은 페이드만 */
+  @media (prefers-reduced-motion: reduce) {
+    section.on, .process li, .cluster-no { animation: fade 200ms ease both; }
+    .vec i, .bar i { animation: none; }
+    .photo img { transform: none; filter: none; transition: opacity 200ms ease; }
+    @keyframes fade { from { opacity: 0; } }
+  }
+
+  @media (max-width: 900px) {
+    main { padding: 16px 16px 40px; }
+    .strip { grid-template-columns: repeat(5, minmax(0, 1fr)); } .frame { grid-template-columns: 1fr; padding: 8px; } .frame .name { font-size: 12px; }
+    .upload, .assign { grid-template-columns: 1fr; gap: 24px; }
+    .process li { grid-template-columns: 1fr; gap: 8px; }
+    .sheet { grid-template-columns: repeat(3, 1fr); }
+    .rank { grid-template-columns: 32px 52px 1fr 84px; gap: 10px; } .rank .photo { width: 52px; } .rank .v b { font-size: 17px; }
+    .fill { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <nav class="strip" id="strip" aria-label="단계">
+    <button class="frame" data-step="1"><span class="no">1</span><span class="name">신규 피드 추가</span></button>
+    <button class="frame" data-step="2"><span class="no">2</span><span class="name">피드 클러스터 할당</span></button>
+    <button class="frame" data-step="3"><span class="no">3</span><span class="name">유저 선호 분석</span></button>
+    <button class="frame" data-step="4"><span class="no">4</span><span class="name">선호 기반 피드 추천</span></button>
+    <button class="frame" data-step="5"><span class="no">5</span><span class="name">before-after</span></button>
+  </nav>
+
+  <section data-step="1">
+    <div class="upload">
+      <label class="drop" id="drop" tabindex="0"><input type="file" id="file" accept="image/*" hidden><span>사진을 끌어다 놓거나<br>눌러서 고르세요</span></label>
+      <div>
+        <h1>새 피드 사진 한 장이 올라오면, 추천은 여기서 시작합니다</h1>
+        <p class="lede">이미지 모델이 사진을 숫자로 바꾸고, 미리 나눠 둔 1,000개의 사진 클러스터 중 가장 닮은 곳에 넣습니다. 올린 사진은 서버에 저장하지 않습니다.</p>
+        <div class="status" id="status" role="status"></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-step="2"><div id="assignPanel"><p class="wait">1단계에서 사진을 올려야 이어집니다.</p></div></section>
+  <section data-step="3"><div id="userPanel"><p class="wait">유저 정보를 불러오고 있습니다.</p></div></section>
+  <section data-step="4"><div id="fillPanel"><p class="wait">유저 정보를 불러오고 있습니다.</p></div></section>
+
+  <section data-step="5">
+    <iframe id="finalFrame" class="final" title="같은 유저에게 10월 31일 기준으로 만든 최신순 피드와 AI 추천 피드"></iframe>
+  </section>
+
+  <div class="pager"><button id="prevBtn">이전 단계</button><button class="fwd" id="nextBtn">다음 단계</button></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString();
+const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+const q = new URLSearchParams(location.search);
+let USER = +q.get("user") || 175713;
+// 3단계에서 바로 고를 수 있는 유저: 비교 화면 첫 20장 안에 AI 쪽 실제 연락 상대가 보이고 최신순 앞 60장에는 없는 유저 (pick_demo_user.py)
+// 유저 1 = 샘플 사진(933번 클러스터)이 상위 클러스터에 있는 유저
+const FEATURED = [[175713, "뷰티"], [149861, "작가"], [111177, "뷰티"], [106445, "뷰티"]];  // 연락을 지나치게 많이 보내는 유저(수천 명)는 우연처럼 보여 뺌
+let userList = null;
+if (q.get("blur") === "1") document.body.classList.add("blur");
+async function api(path, opts) { const r = await fetch(path, opts); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+
+// 손으로 친 듯한 타원: 한 바퀴 조금 넘게 돌고 시작점과 살짝 어긋나게 끝남
+function mark() {
+  const pts = [];
+  for (let i = 0; i <= 44; i++) {
+    const t = (i / 40) * Math.PI * 2 - .4, wob = 1 + Math.sin(i * 1.7) * .018;
+    pts.push(`${(50 + 48 * wob * Math.cos(t)).toFixed(1)},${(50 + 47 * wob * Math.sin(t) + (i > 38 ? (i - 38) * .9 : 0)).toFixed(1)}`);
+  }
+  return `<svg class="mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M${pts.join(" L")}"/></svg>`;
+}
+const photo = (f, extra = "") => `<div class="photo"><img loading="lazy" src="${thumb(f.url)}" alt="" onload="this.classList.add('in')" onerror="this.classList.add('in')">${extra}</div>`;
+
+let step = 1, assigned = null, userData = null;
+function go(n) {
+  step = Math.max(1, Math.min(5, n));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", +s.dataset.step === step));
+  document.querySelectorAll(".frame").forEach(f => {
+    const k = +f.dataset.step;
+    f.classList.toggle("now", k === step); f.classList.toggle("past", k < step);
+    f.setAttribute("aria-current", k === step ? "step" : "false");
+  });
+  $("prevBtn").style.visibility = step === 1 ? "hidden" : "visible";
+  $("nextBtn").style.visibility = step === 5 ? "hidden" : "visible";
+  if (step >= 3 && !userData) loadUser();
+  if (step === 5) showFinal();
+  document.body.classList.toggle("last", step === 5);
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll(".frame").forEach(f => f.onclick = () => go(+f.dataset.step));
+$("prevBtn").onclick = () => go(step - 1);
+$("nextBtn").onclick = () => go(step + 1);
+window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.demoKey === "ArrowLeft") go(step - 1); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") go(step + 1);
+  if (e.key === "ArrowLeft") go(step - 1);
+});
+// 5단계에 처음 들어올 때 비교 화면을 불러옴 (미리 불러 두면 썸네일 요청이 앞 단계와 겹침)
+function showFinal() {
+  const f = $("finalFrame");
+  if (!f.src) f.src = `/compare?user=${USER}&method=model${q.get("blur") === "1" ? "&blur=1" : ""}`;
+}
+
+// 1~2단계: 업로드 → 임베딩 → 할당
+async function upload(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  $("drop").innerHTML = `<img src="${url}" alt="올린 사진">`;
+  $("status").textContent = "사진을 숫자로 바꾸는 중입니다. 처음 한 번은 모델을 불러오느라 20초쯤 걸립니다.";
+  try {
+    assigned = await api("/api/demo/assign", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+    const t = assigned.timingsMs;
+    $("status").textContent = `${Math.round(t.preprocess + t.embed + t.assign)}ms 만에 클러스터를 찾았습니다.`;
+    renderAssign(url);
+    if (userData) renderUser();
+    go(2);
+  } catch (e) { $("status").textContent = `사진을 처리하지 못했습니다. 다른 이미지 파일로 다시 올려 주세요. (${e.message})`; }
+}
+$("file").onchange = (e) => upload(e.target.files[0]);
+const drop = $("drop");
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files[0]); };
+
+function renderAssign(url) {
+  const a = assigned, max = Math.max(...a.vectorPreview.map(Math.abs));
+  const bars = a.vectorPreview.map((v, i) => `<i style="height:${Math.max(6, Math.abs(v) / max * 48)}px;opacity:${v < 0 ? .4 : 1};animation-delay:${120 + i * 28}ms"></i>`).join("");
+  $("assignPanel").innerHTML = `
+    <div class="assign">
+      <div class="photo"><img class="in" src="${url}" alt="올린 사진"></div>
+      <div>
+        <h1>이 사진은 ${fmt(a.numClusters)}개 클러스터 중 ${a.clusterId}번에 들어갑니다</h1>
+        <ol class="process">
+          <li><div class="what">SigLIP 2 이미지 모델이 사진을 숫자 ${fmt(a.dim)}개로 바꿉니다<span>앞의 12개만 그렸습니다</span></div><div class="vec">${bars}</div></li>
+          <li><div class="what">미리 학습한 클러스터 ${fmt(a.numClusters)}개의 중심과 거리를 잽니다<span>거리가 0에 가까울수록 닮았습니다</span></div>
+            <div class="near">${a.candidates.map((c, i) => i ? `${c.clusterId}번 클러스터 ${c.distance}` : `<b>${c.clusterId}번 클러스터 ${c.distance}</b>`).join("<br>")}</div></li>
+          <li><div class="what">가장 가까운 클러스터에 넣습니다<span>이 클러스터에는 사진 ${a.clusterSize ? fmt(a.clusterSize) : "–"}장이 있습니다</span></div><div class="cluster-no">${a.clusterId}번</div></li>
+        </ol>
+        <h2>${a.clusterId}번 클러스터의 다른 사진들</h2>
+        <p class="small" style="margin:0 0 12px">클러스터 중심에 가까운 순서입니다. 분위기와 구도가 닮은 사진끼리 모입니다.</p>
+        <div class="sheet">${a.clusterSamples.slice(0, 12).map(f => photo(f)).join("")}</div>
+      </div>
+    </div>`;
+}
+
+// 3~4단계: 유저 → 클러스터 배분 → 새 사진으로 채움
+async function loadUser() {
+  if (!userList) api("/api/compare/users?limit=700").then(d => { userList = d.items; if (userData) renderUser(); }).catch(() => {});
+  try { const id = USER, d = await api(`/api/demo/user?userId=${id}&clusters=50&perCluster=6`); if (id !== USER) return; userData = d; renderUser(); }
+  catch (e) { $("userPanel").innerHTML = $("fillPanel").innerHTML = `<p class="wait">유저 정보를 불러오지 못했습니다. 서버가 켜져 있는지 확인해 주세요. (${e.message})</p>`; }
+}
+function pickerHtml() {
+  const info = (id) => userList?.find(u => u.userId === id);
+  const chips = FEATURED.map(([id, t]) => { const u = info(id);
+    const n = FEATURED.findIndex(([x]) => x === id) + 1;
+    return `<button class="chip${id === USER ? " on" : ""}" data-user="${id}" aria-pressed="${id === USER}">유저 ${n}<small>${t}</small></button>`; }).join("");
+  const others = (userList || []).filter(u => !FEATURED.some(([id]) => id === u.userId));
+  const opts = others.map(u => `<option value="${u.userId}"${u.userId === USER ? " selected" : ""}>${TYPE[u.type] || u.type} 유저, 행동 ${fmt(u.actions)}회, 그 뒤 연락 ${u.contacts}명</option>`).join("");
+  const featured = FEATURED.some(([id]) => id === USER);
+  return `<div class="picker" role="group" aria-label="보여 줄 유저">
+    <span class="picker-label">이 유저로 볼까요</span>${chips}
+    <select class="pick-other${featured ? "" : " on"}" aria-label="다른 유저 고르기"><option value="">다른 유저 ${others.length ? `${fmt(others.length)}명` : ""}</option>${opts}</select></div>`;
+}
+function switchUser(id) {
+  if (!id || id === USER) return;
+  USER = id;
+  try { history.replaceState(null, "", `?user=${id}${q.get("blur") === "1" ? "&blur=1" : ""}`); } catch (e) {}
+  $("finalFrame").removeAttribute("src");   // 5단계 비교 화면도 새 유저로 다시 불러옴
+  document.querySelectorAll("#userPanel .ranks, #fillPanel").forEach(el => el.classList.add("loading"));
+  document.querySelectorAll("#userPanel .chip").forEach(c => { const on = +c.dataset.user === id; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on); });
+  loadUser();
+}
+$("userPanel").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) switchUser(+c.dataset.user); });
+// 고른 뒤 선택 상자에서 초점을 빼서 방향키가 다시 단계 이동에 쓰이게 함
+$("userPanel").addEventListener("change", (e) => { if (e.target.matches(".pick-other")) { e.target.blur(); switchUser(+e.target.value); } });
+
+const SEX = { female: "여성", male: "남성" };
+const OWNER = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반 회원" };
+const TENDENCY = {
+  "탐색형": "아직 행동이 적어 취향을 알기 어려운 유저입니다.",
+  "소량형": "행동이 적은 편이라 취향이 조금만 드러나 있습니다.",
+  "집중형": "좋아하는 스타일이 뚜렷한 편입니다.",
+  "보통형": "취향의 폭이 보통인 편입니다.",
+  "분산형": "여러 스타일을 두루 보는 편입니다.",
+};
+function userName() {
+  const n = FEATURED.findIndex(([id]) => id === USER) + 1;
+  return n ? `유저 ${n}` : "선택한 유저";
+}
+// 유저 소개 한두 문장: 누구인지, 얼마나 활동했는지, 주로 누구 사진을 봤는지, 전에 연락한 적이 있는지, 취향 범위
+function bio(d) {
+  const p = d.profile || {}, who = `${SEX[p.sex] ? SEX[p.sex] + " " : ""}${TYPE[d.type] || "일반"} 회원`;
+  const since = p.since ? `${+p.since.slice(0, 4)}년 ${+p.since.slice(5, 7)}월부터 활동했고, ` : "";
+  const saw = `10월 31일까지 사진을 ${fmt(d.actions.view)}번 봤습니다.`;
+  const top = p.topOwnerType && p.topOwnerShare ? ` 본 사진의 ${Math.round(p.topOwnerShare * 100)}%가 ${OWNER[p.topOwnerType] || p.topOwnerType} 피드입니다.` : "";
+  const before = p.contactsBefore ? ` 그전까지 ${fmt(p.contactsBefore)}명에게 먼저 연락했고,` : " 그전까지 먼저 연락한 적은 없고,";
+  const after = ` 그 뒤 일주일 동안 ${fmt(p.contactsAfter || 0)}명에게 연락했습니다.`;
+  return `${who}입니다. ${since}${saw}${top}${before}${after} ${TENDENCY[p.tendency] || ""}`;
+}
+
+function renderUser() {
+  $("fillPanel").classList.remove("loading");
+  const d = userData, max = Math.max(...d.clusters.map(c => c.ratio));
+  const hit = assigned?.clusterId;
+  const hitRow = d.clusters.find(c => c.clusterId === hit);
+  $("userPanel").innerHTML = `
+    <h1>AI 모델이 이 유저에게 보여 줄 클러스터 ${d.numClusters}개와 비율을 정합니다</h1>
+    <p class="lede">모델은 클러스터마다 이 유저의 지난 행동, 최근 취향, 같은 유형 유저들이 실제로 연락한 경향 등 34가지 값을 보고, 앞으로 연락이 나올 비율을 계산합니다. 피드 ${fmt(d.feeds)}개를 이 비율대로 나눕니다.</p>
+    ${pickerHtml()}
+    <div class="who"><span class="t">${userName()}</span><p class="bio">${bio(d)}</p></div>
+    <div class="ranks">${d.clusters.map(c => `<div class="rank${c.clusterId === hit ? " hit" : ""}">
+      <span class="r">${c.rank}</span>
+      ${c.representative ? photo(c.representative, c.clusterId === hit ? mark() : "") : `<div class="photo"></div>`}
+      <div><div class="bar"><i style="width:${c.ratio / max * 100}%;--i:${c.rank - 1}"></i></div>
+        <div class="meta">${c.clusterId}번 클러스터, ${c.seen ? `전에 ${fmt(c.myActions)}번 본 클러스터` : `<span class="new">처음 보는 클러스터</span>`}${c.clusterId === hit ? ", 방금 올린 사진의 클러스터" : ""}</div></div>
+      <div class="v"><b>${pct(c.ratio)}</b><span>피드 ${c.slots}개</span></div></div>`).join("")}</div>
+    ${hit != null && !hitRow ? `<p class="small" style="margin-top:12px">방금 올린 사진의 ${hit}번 클러스터는 이 유저의 ${d.numClusters}개 클러스터에 없습니다.</p>` : ""}`;
+  $("fillPanel").innerHTML = `
+    <h1>정한 개수만큼, 각 클러스터에서 가장 최근 사진부터 채웁니다</h1>
+    <p class="lede">이미 본 사진, 이미 연락한 상대, 본인 사진은 빼고 한 사람의 사진은 두 장까지만 넣습니다. 새 사진이 올라오면 그 클러스터의 맨 앞에 서기 때문에 피드가 매일 바뀝니다.</p>
+    ${d.clusters.slice(0, 5).map(c => `<div class="fill">
+      <div><div class="small">${c.rank}위, ${c.clusterId}번 클러스터</div><div class="n">${c.slots}<small>개</small></div></div>
+      <div class="sheet">${c.newest.map(f => photo(f, `<span class="age">${f.ageDays < 1 ? "오늘" : Math.round(f.ageDays) + "일 전"}</span>`)).join("")}</div></div>`).join("")}
+    <p class="small" style="margin-top:12px">상위 5개 클러스터만 보입니다. 채운 ${fmt(d.feeds)}개를 클러스터가 고르게 섞이도록 놓으면 최종 피드가 됩니다.</p>`;
+}
+
+// 발표 전에 모델과 데이터를 미리 불러 둠
+api("/api/demo/warm", { method: "POST" }).catch(() => {});
+go(1);
+</script>
+</body>
+</html>

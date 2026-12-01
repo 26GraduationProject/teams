@@ -332,106 +332,25 @@ def api_recommend(userId: int, n: int = Query(500, ge=1, le=500)):
     return result
 
 
-COMPARE_AS_OF = datetime(2026, 10, 31)  # 이 시점까지 데이터로 목록을 만들고, 이후 실제 행동·연락으로 결과를 확인
-COMPARE_PAGE = 20                         # 앱처럼 스크롤 한 번에 20개
-COMPARE_FEEDS = 500
-COMPARE_DEPTHS = [20, 100, 500]
-_compare = {"state": None, "error": None, "cache": {}}
+_compare = {"state": None, "error": None}
 _compare_lock = threading.Lock()
 
 
-class CompareState:
-    """모의 피드 비교: 최신순 / AI 모델 / 성향 규칙을 같은 시점(COMPARE_AS_OF) 기준으로 만듦"""
-
-    def __init__(self, ds):
-        from pipeline.recommender.recommend import adopted_recommender
-        from pipeline.recommender.tendency import K, TendencyRecommender
-        self.ds = ds
-        self.recs = {"model": adopted_recommender(as_of=COMPARE_AS_OF, ds=ds), "rule": TendencyRecommender(K, as_of=COMPARE_AS_OF, ds=ds)}
-        self.end = max(acts[-1][0] for acts in ds.actions.values() if acts)
-        # 최신순: 시점 이전에 올라온 추천 가능 피드, 언어별 작성 시각 역순
-        latest = defaultdict(list)
-        for f, lang in ds.eligible_lang.items():
-            t = ds.created_of.get(f)
-            if t is not None and t < COMPARE_AS_OF:
-                latest[lang].append((t, f))
-        self.latest = {lang: [f for _, f in sorted(v, reverse=True)] for lang, v in latest.items()}
-        # 시점 이후 실제: 내가 먼저 보낸 첫 연락의 상대 (메시지 내용은 안 씀), 피드를 보고 10분 안에 보낸 연락의 상대, 본 피드
-        from experiments.analysis.contact_insights import first_contacts
-        from pipeline.recommender.data import load_raw
-        self.contacted_after = defaultdict(set)
-        for (u, t), ts in first_contacts(load_raw()).items():
-            if COMPARE_AS_OF <= ts <= self.end:
-                self.contacted_after[u].add(t)
-        sent = defaultdict(set)
-        for u, _, ts, t in ds.events:
-            if ts >= COMPARE_AS_OF:
-                sent[u].add(t)
-        self.linked_after = sent
-        self.users = sorted(((u, len(v)) for u, v in sent.items()), key=lambda x: (-x[1], x[0]))
-
-    def viewed_after(self, user):
-        lst = self.ds.actions.get(user, [])
-        i = bisect.bisect_left(lst, COMPARE_AS_OF, key=lambda r: r[0])
-        return {f for _, f, _ in lst[i:]}
-
-    def latest_for(self, user, n):
-        ds = self.ds
-        out = []
-        for f in self.latest.get(ds.language_of.get(user)) or [f for v in self.latest.values() for f in v]:
-            if ds.owner_of.get(f) != user:
-                out.append({"feedId": int(f), "clusterId": ds.cluster_of.get(f)})
-                if len(out) >= n:
-                    break
-        return out
-
-
 def _compare_state():
+    """모의 피드 비교 (pipeline/recommender/feed_compare.py). 발표용 화면은 demo/app.py가 따로 띄움"""
     _load_recommender()
     if _recommender["error"]:
         raise HTTPException(500, f"추천 모델 로드 실패: {_recommender['error']}")
     with _compare_lock:
         if _compare["state"] is None and _compare["error"] is None:
             try:
-                _compare["state"] = CompareState(_recommender["instance"].ds)
+                from pipeline.recommender.feed_compare import CompareState
+                _compare["state"] = CompareState(_recommender["instance"].ds, URL_BY_FEED.get)
             except Exception as e:
                 _compare["error"] = str(e)
     if _compare["error"]:
         raise HTTPException(500, f"비교 준비 실패: {_compare['error']}")
     return _compare["state"]
-
-
-def _compare_list(st, user, method):
-    key = (user, method)
-    with _compare_lock:
-        hit = _compare["cache"].get(key)
-    if hit is not None:
-        return hit
-    if method == "latest":
-        feeds = st.latest_for(user, COMPARE_FEEDS)
-    else:
-        feeds = [{"feedId": f["feedId"], "clusterId": f["clusterId"]} for f in st.recs[method].recommend(user, COMPARE_FEEDS)["feeds"]]
-    ds = st.ds
-    contacted, linked, viewed = st.contacted_after.get(user, set()), st.linked_after.get(user, set()), st.viewed_after(user)
-    for f in feeds:
-        o = ds.owner_of.get(f["feedId"])
-        f["ownerType"] = ds.type_of.get(o)
-        f["contacted"] = o in contacted
-        f["linked"] = o in linked
-        f["viewed"] = f["feedId"] in viewed
-        f["url"] = URL_BY_FEED.get(f["feedId"])
-    summary = {}
-    for d in COMPARE_DEPTHS:
-        part = feeds[:d]
-        summary[d] = {"contactedOwners": len({ds.owner_of.get(f["feedId"]) for f in part if f["contacted"]}),
-                      "contactedFeeds": sum(f["contacted"] for f in part), "viewed": sum(f["viewed"] for f in part),
-                      "owners": len({ds.owner_of.get(f["feedId"]) for f in part}), "clusters": len({f["clusterId"] for f in part})}
-    out = {"feeds": feeds, "summary": summary}
-    with _compare_lock:
-        if len(_compare["cache"]) > 300:
-            _compare["cache"].clear()
-        _compare["cache"][key] = out
-    return out
 
 
 @app.get("/compare")
@@ -442,23 +361,14 @@ def compare_page():
 @app.get("/api/compare/users")
 def compare_users(type: str = "all", limit: int = Query(300, le=2000)):
     """비교 대상 유저: 시점 이후 피드를 보고 첫 연락을 보낸 유저 (연락 상대 수 많은 순)"""
-    st = _compare_state()
-    rows = [{"userId": u, "contacts": n, "type": st.ds.type_of.get(u), "actions": len(st.ds.actions.get(u, []))}
-            for u, n in st.users if type == "all" or st.ds.type_of.get(u) == type]
-    return {"asOf": COMPARE_AS_OF.isoformat(), "end": st.end.isoformat(), "count": len(rows), "items": rows[:limit]}
+    return _compare_state().users_payload(type, limit)
 
 
 @app.get("/api/compare")
-def compare(userId: int, method: str = "latest", offset: int = 0, limit: int = Query(COMPARE_PAGE, le=100)):
+def compare(userId: int, method: str = "latest", offset: int = 0, limit: int = Query(20, le=100)):
     if method not in ("latest", "model", "rule"):
         raise HTTPException(400, "method는 latest/model/rule 중 하나")
-    st = _compare_state()
-    data = _compare_list(st, userId, method)
-    ds = st.ds
-    return {"userId": userId, "method": method, "asOf": COMPARE_AS_OF.isoformat(), "end": st.end.isoformat(),
-            "userType": ds.type_of.get(userId), "contactedAfter": len(st.contacted_after.get(userId, ())),
-            "linkedAfter": len(st.linked_after.get(userId, ())),
-            "total": len(data["feeds"]), "summary": data["summary"], "items": data["feeds"][offset:offset + limit]}
+    return _compare_state().page_payload(userId, method, offset, limit)
 
 
 @app.get("/tendency")

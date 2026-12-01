@@ -24,3 +24,7 @@ __pycache__/
 *.pth
 *.index
 *.log
+
+# 데모 샘플 사진 (실제 유저 피드)과 후보 계산 결과
+demo/samples/
+demo/candidates.json

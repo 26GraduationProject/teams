@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모의 피드 비교</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --hit: #eb6834; --seen: #1baf7a; --frame: #111110; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --hit: #d95926; --seen: #199e70; --frame: #000; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --hit: #d95926; --seen: #199e70; --frame: #000; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 4px 0 2px; } h2 { font-size: 15px; margin: 0; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  select, input, button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  button { cursor: pointer; } input { width: 110px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .tag { display: inline-block; font-size: 10.5px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: #fff; font-weight: 600; }
+  .tag.hit { background: var(--hit); } .tag.seen { background: var(--seen); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .col { min-width: 0; }
+  .colhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; } th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  td.better { color: var(--accent); font-weight: 700; }
+  .tw { overflow-x: auto; }
+  .phone { background: var(--frame); border-radius: 22px; padding: 10px 6px; }
+  .screen { height: 720px; overflow-y: auto; border-radius: 14px; background: var(--bg); padding: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+  .card { position: relative; aspect-ratio: 3 / 4; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card.hit { outline: 3px solid var(--hit); outline-offset: -3px; }
+  .card .tags { position: absolute; left: 4px; top: 4px; display: flex; gap: 3px; }
+  .card .meta { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 10px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); display: flex; justify-content: space-between; }
+  .pagebreak { grid-column: 1 / -1; text-align: center; font-size: 11px; color: var(--muted); padding: 6px 0 4px; border-top: 1px dashed var(--line); margin-top: 4px; }
+  .sentinel { height: 40px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 10px; }
+  /* 발표 모드 (?demo=1): 데모 페이지(demo.html)와 같은 스튜디오 회색 + 그리스펜슬 빨강. 휴대폰 두 대를 화면 높이에 맞춤 */
+  body.demo { color-scheme: light; --backdrop: #ffffff; --paper: #ffffff; --ink: #1f2430; --graphite: #667085; --rule: #e8ebf1; --sheet: #f1f3f7; --grease: #d23a2e; --blue: #3461c7; --blue-soft: #eef3fc; --ease-out: cubic-bezier(.23, 1, .32, 1);
+    background: var(--backdrop); color: var(--ink); word-break: keep-all; font-family: "Pretendard Variable", "Pretendard", "Noto Sans KR", system-ui, sans-serif; }
+  body.demo nav, body.demo .site-nav, body.demo #ctrlPanel, body.demo #legendPanel, body.demo [data-summary], body.demo .card .meta, body.demo .card .tags, body.demo .pagebreak, body.demo [data-count] { display: none !important; }
+  body.demo .sentinel { visibility: hidden; }  /* 다음 20개를 부르는 표시점이라 숨기기만 함 */
+  body.demo main { max-width: 1440px; padding: 24px 40px 0; height: 100vh; display: flex; flex-direction: column; }
+  body.demo h1 { font-size: 34px; font-weight: 650; letter-spacing: -.025em; margin: 0; padding-top: 4px; }
+  body.demo #period { font-size: 17px; color: var(--graphite); margin: 4px 0 18px; max-width: 46em; text-wrap: pretty; }
+  body.demo .cols { flex: 1; min-height: 0; gap: 48px; }
+  body.demo .col { display: flex; flex-direction: column; min-height: 0; }
+  body.demo .colhead { margin-bottom: 10px; align-items: center; padding: 10px 16px; background: var(--blue-soft); border-radius: 14px; }
+  body.demo .colhead h2 { font-size: 21px; font-weight: 600; color: var(--blue); }
+  body.demo #colLeft .colhead { background: var(--sheet); } body.demo #colLeft .colhead h2 { color: var(--graphite); }
+  body.demo .bignum { display: block; }
+  body.demo .phone { flex: 1; min-height: 0; display: flex; background: var(--sheet); border-radius: 20px; overflow: hidden; padding: 0; margin-bottom: 20px; }
+  body.demo .screen { height: auto; flex: 1; min-height: 0; border-radius: 20px; background: var(--sheet); padding: 0; scroll-behavior: smooth; }
+  body.demo .grid { gap: 8px; grid-template-columns: repeat(4, 1fr); padding: 14px; }
+  body.demo .card { border-radius: 10px; overflow: visible; background: #e4e8f0; }
+  body.demo .card img { border-radius: 10px; }
+  /* 사진은 다 받아진 뒤 흐림이 걷히며 나타남 */
+  body.demo .card img { opacity: 0; filter: blur(6px); transform: scale(1.02); transition: opacity 500ms var(--ease-out), filter 500ms var(--ease-out), transform 700ms var(--ease-out); }
+  body.demo .card img.in { opacity: 1; filter: none; transform: none; }
+  body.demo.blur .card img.in { filter: blur(10px); transform: scale(1.1); }
+  body.demo main { animation: demoEnter 480ms var(--ease-out) both; }
+  @keyframes demoEnter { from { opacity: 0; transform: translateY(10px); } }
+  .bignum b { display: inline-block; transition: transform 260ms var(--ease-out); }
+  .bignum b.bump { transform: scale(1.18); }
+  @media (prefers-reduced-motion: reduce) {
+    body.demo main { animation: none; } body.demo .card img { filter: none; transform: none; transition: opacity 200ms ease; }
+    .bignum b.bump { transform: none; } body.demo .screen { scroll-behavior: auto; }
+  }
+  body.demo .card img { overflow: hidden; }
+  body.demo .card.hit { outline: none; }
+  .bignum { display: none; font-size: 16px; color: var(--graphite); font-variant-numeric: tabular-nums; }
+  .bignum b { font-size: 34px; font-weight: 650; color: var(--grease); margin: 0 4px 0 6px; letter-spacing: -.02em; }
+  /* 그리스펜슬 동그라미 (demo.html과 같은 표시) */
+  .mark { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); pointer-events: none; overflow: visible; z-index: 2; }
+  .mark path { fill: none; stroke: var(--grease, #c9261c); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .7s .15s cubic-bezier(.65, 0, .35, 1) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mark path { animation: none; stroke-dashoffset: 0; } }
+  body.blur .card img { filter: blur(10px); transform: scale(1.1); }
+  @media (max-width: 760px) { th, td { padding: 3px 3px; font-size: 11px; } .colhead h2 { font-size: 13px; } .grid { grid-template-columns: repeat(2, 1fr); } .screen { height: 560px; } .cols { gap: 8px; } .phone { padding: 6px 3px; border-radius: 14px; } }
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+</head>
+<body>
+<main>
+  <h1>모의 피드 비교</h1>
+  <p class="note" id="period">불러오는 중...</p>
+  <div class="panel" id="ctrlPanel">
+    <div class="controls">
+      <label>유저 <select id="userSel"></select></label>
+      <label>유형 <select id="typeSel"><option value="all">전체</option><option value="photo">작가</option><option value="model">모델</option><option value="beauty">뷰티</option><option value="company">업체</option></select></label>
+      <label>ID <input id="idInput" inputmode="numeric" placeholder="유저 ID"></label>
+      <button id="goBtn">보기</button><button id="randBtn">무작위</button>
+      <label><input type="checkbox" id="demoChk" style="width:auto"> 발표 모드</label>
+      <label><input type="checkbox" id="blurChk" style="width:auto"> 사진 흐리게</label>
+      <label>오른쪽 <select id="methodSel"><option value="model">AI 모델 (채택, 10월까지 학습)</option><option value="rule">성향 규칙</option></select></label>
+    </div>
+  </div>
+  <div class="panel" id="legendPanel">
+    <div class="legend">
+      <span><span class="tag hit">연락</span> 이 유저가 시점 이후 그 작성자에게 먼저 연락함 (주황 테두리)</span>
+      <span><span class="tag seen">봄</span> 이 유저가 시점 이후 실제로 본 피드</span>
+      <span>아래 글자: 작성자 유형 · 클러스터 번호</span>
+    </div>
+    <p class="note" style="margin:8px 0 0">두 목록 모두 같은 시점 데이터로 만들고, 그 뒤 실제 연락·조회로 결과를 표시합니다 · 최신순 = 시점 직전에 올라온 추천 가능 피드(같은 언어, 본인 제외)를 최신 순으로, 본 피드도 빼지 않음 · AI 모델 = 모델 비율 상위 50개 클러스터에 배분하고 클러스터 안은 최신순 · 성향 규칙 = 클러스터 안 취향순 · 둘 다 이미 본 피드, 이미 연락한 상대, 다른 언어는 빼고 작성자당 최대 2개 · 유저가 실제로 본 화면은 최신순이었으므로 "봄"과 "연락"은 최신순에 유리하게 나옵니다</p>
+  </div>
+  <div class="cols">
+    <div class="col" id="colLeft"></div>
+    <div class="col" id="colRight"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString();
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const NAME = { latest: "10월 31일의 최신순 (지금 앱 방식)", model: "AI 모델 (채택, 10월까지 학습)", rule: "성향 규칙" };
+const DEMO_NAME = { latest: "10월 31일의 최신순 (지금 앱 방식)", model: "10월 31일의 AI 추천", rule: "성향 규칙" };
+// 손으로 친 듯한 타원 (demo.html과 같은 모양)
+function mark() {
+  const pts = [];
+  for (let i = 0; i <= 44; i++) {
+    const t = (i / 40) * Math.PI * 2 - .4, wob = 1 + Math.sin(i * 1.7) * .018;
+    pts.push(`${(50 + 48 * wob * Math.cos(t)).toFixed(1)},${(50 + 47 * wob * Math.sin(t) + (i > 38 ? (i - 38) * .9 : 0)).toFixed(1)}`);
+  }
+  return `<svg class="mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M${pts.join(" L")}"/></svg>`;
+}
+const q0 = new URLSearchParams(location.search);
+let demo = q0.get("demo") !== "0", blur = q0.get("blur") === "1";  // 데모 서버에서는 발표 모드가 기본 (?demo=0 이면 설정 화면)
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+async function api(path) { const r = await fetch(path); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+
+let users = [], current = null, seq = 0;
+const cols = {};
+
+function summaryTable(left, right) {
+  const rows = [["연락한 상대가 들어 있음", "contactedOwners", "명"], ["나중에 본 피드", "viewed", "개"], ["작성자 수", "owners", "명"], ["클러스터 수", "clusters", "개"]];
+  const depths = Object.keys(left.summary);
+  const cell = (a, b, key) => { const better = key === "contactedOwners" && a > b; return `<td class="${better ? "better" : ""}">${fmt(a)}</td>`; };
+  return (side) => {
+    const me = side === "left" ? left : right, other = side === "left" ? right : left;
+    return `<div class="tw"><table><thead><tr><th>상위</th>${depths.map(d => `<th>${d}개</th>`).join("")}</tr></thead><tbody>` +
+      rows.map(([l, k, u]) => `<tr><td>${l}</td>${depths.map(d => cell(me.summary[d][k], other.summary[d][k], k)).join("")}</tr>`).join("") + `</tbody></table></div>`;
+  };
+}
+
+function setupColumn(el, method) {
+  el.innerHTML = `<div class="colhead"><h2>${(demo ? DEMO_NAME : NAME)[method]}</h2><span class="note" style="margin:0" data-count></span>
+    <span class="bignum" data-big>실제 연락한 상대 <b>0</b>명</span></div>
+    <div data-summary></div><div class="phone"><div class="screen"><div class="grid"></div><div class="sentinel">불러오는 중...</div></div></div>`;
+  const state = { method, offset: 0, total: Infinity, loading: false, el };
+  const screen = el.querySelector(".screen");
+  state.observer = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting)) loadMore(state); }, { root: screen, rootMargin: "200px" });
+  state.observer.observe(el.querySelector(".sentinel"));
+  return state;
+}
+
+async function loadMore(state) {
+  if (state.loading || state.offset >= state.total || current == null) return;
+  state.loading = true;
+  const mine = seq;
+  try {
+    const d = await api(`/api/compare?userId=${current}&method=${state.method}&offset=${state.offset}&limit=20`);
+    if (mine !== seq) return;
+    state.total = d.total; state.data = d;
+    const grid = state.el.querySelector(".grid");
+    const page = state.offset / 20 + 1;
+    if (state.offset) grid.insertAdjacentHTML("beforeend", `<div class="pagebreak">스크롤 ${page} · ${state.offset + 1}~${Math.min(state.offset + 20, d.total)}번째</div>`);
+    grid.insertAdjacentHTML("beforeend", d.items.map(f => `<div class="card${f.contacted ? " hit" : ""}" title="피드 ${f.feedId}">
+      <img loading="lazy" src="${thumb(f.url)}" alt="" onload="this.classList.add('in')" onerror="this.classList.add('in')">${demo && f.contacted ? mark() : ""}
+      <div class="tags">${f.contacted ? '<span class="tag hit">연락</span>' : ""}${f.viewed ? '<span class="tag seen">봄</span>' : ""}</div>
+      <div class="meta"><span>${TYPE[f.ownerType] || "–"}</span><span>#${f.clusterId ?? "–"}</span></div></div>`).join(""));
+    state.offset += d.items.length;
+    state.owners = state.owners || new Set();
+    d.items.forEach(f => { if (f.contacted && f.owner != null) state.owners.add(f.owner); });
+    const before = state.shownOwners ?? 0;
+    state.el.querySelector("[data-big]").innerHTML = demo
+      ? `사진 ${fmt(state.offset)}장 안에 연락한 상대<b>${state.owners.size}</b>명`
+      : `실제 연락한 상대 <b>${state.owners.size}</b>명 <span style="font-size:14px">/ 화면 ${fmt(state.offset)}개 중</span>`;
+    if (demo && state.owners.size > before) {
+      const b = state.el.querySelector("[data-big] b");
+      requestAnimationFrame(() => { b.classList.add("bump"); setTimeout(() => b.classList.remove("bump"), 260); });
+    }
+    state.shownOwners = state.owners.size;
+    state.el.querySelector("[data-count]").textContent = `${fmt(state.offset)} / ${fmt(d.total)}개 표시`;
+    state.el.querySelector(".sentinel").textContent = state.offset >= d.total ? "끝" : "스크롤하면 20개 더";
+    onSummary();
+  } catch (e) {
+    state.el.querySelector(".sentinel").textContent = e.message;
+  } finally { state.loading = false; }
+  // 화면이 아직 안 찼으면 계속
+  const screen = state.el.querySelector(".screen");
+  if (screen.scrollHeight <= screen.clientHeight + 200 && state.offset < state.total) loadMore(state);
+}
+
+function onSummary() {
+  const l = cols.left?.data, r = cols.right?.data;
+  if (!l || !r) return;
+  const t = summaryTable(l, r);
+  cols.left.el.querySelector("[data-summary]").innerHTML = t("left");
+  cols.right.el.querySelector("[data-summary]").innerHTML = t("right");
+}
+
+function show(userId) {
+  current = userId; seq++;
+  try { history.replaceState(null, "", `?user=${userId}&method=${$("methodSel").value}${demo ? "&demo=1" : ""}${blur ? "&blur=1" : ""}`); } catch (e) {}
+  const u = users.find(x => x.userId === userId);
+  $("period").textContent = demo
+    ? `${TYPE[u?.type] || ""} 유저 한 명에게 10월 31일까지의 데이터로 만든 두 피드입니다. 빨간 동그라미는 그 뒤 일주일 동안 이 유저가 실제로 먼저 연락한 상대입니다.`
+    : `${meta.asOf.slice(0, 10)} 시점 데이터로 목록 생성 → ${meta.asOf.slice(0, 10)} ~ ${meta.end.slice(0, 16).replace("T", " ")} 실제 결과 표시 · 유저 ${userId}` +
+    (u ? ` (${TYPE[u.type] || u.type}, 시점 이후 피드 보고 연락한 상대 ${u.contacts}명)` : "");
+  cols.left?.observer.disconnect(); cols.right?.observer.disconnect();
+  cols.left = setupColumn($("colLeft"), "latest");
+  cols.right = setupColumn($("colRight"), $("methodSel").value);
+  loadMore(cols.left); loadMore(cols.right);
+}
+
+let meta = null;
+async function loadUsers() {
+  const d = await api(`/api/compare/users?type=${$("typeSel").value}&limit=300`);
+  meta = d; users = d.items;
+  $("userSel").innerHTML = users.map(u => `<option value="${u.userId}">${u.userId} · ${TYPE[u.type] || u.type} · 연락 ${u.contacts}명</option>`).join("");
+  return d;
+}
+
+function applyMode() {
+  document.body.classList.toggle("demo", demo);
+  document.body.classList.toggle("blur", blur);
+  $("demoChk").checked = demo; $("blurChk").checked = blur;
+  document.querySelector("h1").textContent = demo ? "같은 유저에게 보여 준 두 피드" : "모의 피드 비교";
+}
+$("demoChk").onchange = () => { demo = $("demoChk").checked; applyMode(); if (current != null) show(current); };
+$("blurChk").onchange = () => { blur = $("blurChk").checked; applyMode(); if (current != null) show(current); };
+// 발표 모드에서 Esc로 설정 화면 복귀
+// 데모 페이지(5단계) 안에 들어가 있을 때 ← 키는 데모의 단계 이동으로 넘김
+document.addEventListener("keydown", (e) => { if (window.parent !== window && e.key === "ArrowLeft" && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT") window.parent.postMessage({ demoKey: e.key }, location.origin); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && demo) { demo = false; applyMode(); if (current != null) show(current); } });
+applyMode();
+
+$("userSel").onchange = () => show(+$("userSel").value);
+$("typeSel").onchange = async () => { await loadUsers(); if (users.length) show(users[0].userId); };
+$("methodSel").onchange = () => current != null && show(current);
+$("goBtn").onclick = () => { const v = +$("idInput").value; if (v) show(v); };
+$("idInput").onkeydown = (e) => { if (e.key === "Enter") $("goBtn").onclick(); };
+$("randBtn").onclick = () => { if (users.length) { const u = users[Math.floor(Math.random() * users.length)]; $("userSel").value = u.userId; show(u.userId); } };
+
+(async () => {
+  try {
+    await loadUsers();
+    const q = new URLSearchParams(location.search);
+    if (q.get("method")) $("methodSel").value = q.get("method");
+    const start = +q.get("user") || users[0]?.userId;
+    if (start) { $("userSel").value = start; show(start); }
+  } catch (e) { $("period").textContent = e.message; }
+})();
+</script>
+</body>
+</html>
