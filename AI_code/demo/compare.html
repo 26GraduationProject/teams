@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>모의 피드 비교</title>
+<title>피드 추천 비교</title>
 <style>
   :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --hit: #eb6834; --seen: #1baf7a; --frame: #111110; }
   @media (prefers-color-scheme: dark) {
@@ -89,26 +89,26 @@
 </head>
 <body>
 <main>
-  <h1>모의 피드 비교</h1>
+  <h1>피드 추천 비교</h1>
   <p class="note" id="period">불러오는 중...</p>
   <div class="panel" id="ctrlPanel">
     <div class="controls">
-      <label>유저 <select id="userSel"></select></label>
+      <label>사용자 <select id="userSel"></select></label>
       <label>유형 <select id="typeSel"><option value="all">전체</option><option value="photo">작가</option><option value="model">모델</option><option value="beauty">뷰티</option><option value="company">업체</option></select></label>
-      <label>ID <input id="idInput" inputmode="numeric" placeholder="유저 ID"></label>
-      <button id="goBtn">보기</button><button id="randBtn">무작위</button>
+      <label>ID <input id="idInput" inputmode="numeric" placeholder="사용자 ID"></label>
+      <button id="goBtn">보기</button><button id="randBtn">랜덤 사용자</button>
       <label><input type="checkbox" id="demoChk" style="width:auto"> 발표 모드</label>
       <label><input type="checkbox" id="blurChk" style="width:auto"> 사진 흐리게</label>
-      <label>오른쪽 <select id="methodSel"><option value="model">AI 모델 (채택, 10월까지 학습)</option><option value="rule">성향 규칙</option></select></label>
+      <label>비교 방식 <select id="methodSel"><option value="model">AI 추천</option><option value="rule">성향 규칙</option></select></label>
     </div>
   </div>
   <div class="panel" id="legendPanel">
     <div class="legend">
-      <span><span class="tag hit">연락</span> 이 유저가 시점 이후 그 작성자에게 먼저 연락함 (주황 테두리)</span>
-      <span><span class="tag seen">봄</span> 이 유저가 시점 이후 실제로 본 피드</span>
-      <span>아래 글자: 작성자 유형 · 클러스터 번호</span>
+      <span><span class="tag hit">연락</span> 기준일 이후 먼저 연락한 작성자의 피드</span>
+      <span><span class="tag seen">봄</span> 기준일 이후 조회한 피드</span>
+      <span>카드 하단에 작성자 유형과 클러스터 번호를 표시합니다.</span>
     </div>
-    <p class="note" style="margin:8px 0 0">두 목록 모두 같은 시점 데이터로 만들고, 그 뒤 실제 연락·조회로 결과를 표시합니다 · 최신순 = 시점 직전에 올라온 추천 가능 피드(같은 언어, 본인 제외)를 최신 순으로, 본 피드도 빼지 않음 · AI 모델 = 모델 비율 상위 50개 클러스터에 배분하고 클러스터 안은 최신순 · 성향 규칙 = 클러스터 안 취향순 · 둘 다 이미 본 피드, 이미 연락한 상대, 다른 언어는 빼고 작성자당 최대 2개 · 유저가 실제로 본 화면은 최신순이었으므로 "봄"과 "연락"은 최신순에 유리하게 나옵니다</p>
+    <p class="note" style="margin:8px 0 0">두 목록은 같은 시점의 데이터로 만들었습니다. 최신순은 같은 언어의 피드를 최근 게시순으로 정렬하고 본인 피드를 제외합니다. 이미 본 피드도 포함합니다. AI 추천은 상위 50개 클러스터에 피드를 배분하고 각 클러스터에서 최신순으로 고릅니다. 성향 규칙은 클러스터 안에서 취향 점수로 정렬합니다. 두 추천 방식은 이미 본 피드, 이미 연락한 작성자의 피드, 다른 언어의 피드를 제외하고 작성자당 최대 2개를 고릅니다. 조회와 연락은 당시 최신순 화면에서의 이용 기록입니다.</p>
   </div>
   <div class="cols">
     <div class="col" id="colLeft"></div>
@@ -119,8 +119,8 @@
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString();
 const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
-const NAME = { latest: "10월 31일의 최신순 (지금 앱 방식)", model: "AI 모델 (채택, 10월까지 학습)", rule: "성향 규칙" };
-const DEMO_NAME = { latest: "10월 31일의 최신순 (지금 앱 방식)", model: "10월 31일의 AI 추천", rule: "성향 규칙" };
+const NAME = { latest: "최신순", model: "AI 추천", rule: "성향 규칙" };
+const DEMO_NAME = { latest: "최신순", model: "AI 추천", rule: "성향 규칙" };
 // 손으로 친 듯한 타원 (demo.html과 같은 모양)
 function mark() {
   const pts = [];
@@ -139,7 +139,7 @@ let users = [], current = null, seq = 0;
 const cols = {};
 
 function summaryTable(left, right) {
-  const rows = [["연락한 상대가 들어 있음", "contactedOwners", "명"], ["나중에 본 피드", "viewed", "개"], ["작성자 수", "owners", "명"], ["클러스터 수", "clusters", "개"]];
+  const rows = [["먼저 연락한 작성자", "contactedOwners", "명"], ["이후 조회한 피드", "viewed", "개"], ["작성자 수", "owners", "명"], ["클러스터 수", "clusters", "개"]];
   const depths = Object.keys(left.summary);
   const cell = (a, b, key) => { const better = key === "contactedOwners" && a > b; return `<td class="${better ? "better" : ""}">${fmt(a)}</td>`; };
   return (side) => {
@@ -151,7 +151,7 @@ function summaryTable(left, right) {
 
 function setupColumn(el, method) {
   el.innerHTML = `<div class="colhead"><h2>${(demo ? DEMO_NAME : NAME)[method]}</h2><span class="note" style="margin:0" data-count></span>
-    <span class="bignum" data-big>실제 연락한 상대 <b>0</b>명</span></div>
+    <span class="bignum" data-big>먼저 연락한 작성자 <b>0</b>명</span></div>
     <div data-summary></div><div class="phone"><div class="screen"><div class="grid"></div><div class="sentinel">불러오는 중...</div></div></div>`;
   const state = { method, offset: 0, total: Infinity, loading: false, el };
   const screen = el.querySelector(".screen");
@@ -180,8 +180,8 @@ async function loadMore(state) {
     d.items.forEach(f => { if (f.contacted && f.owner != null) state.owners.add(f.owner); });
     const before = state.shownOwners ?? 0;
     state.el.querySelector("[data-big]").innerHTML = demo
-      ? `사진 ${fmt(state.offset)}장 안에 연락한 상대<b>${state.owners.size}</b>명`
-      : `실제 연락한 상대 <b>${state.owners.size}</b>명 <span style="font-size:14px">/ 화면 ${fmt(state.offset)}개 중</span>`;
+      ? `상위 ${fmt(state.offset)}개에서 먼저 연락한 작성자 <b>${state.owners.size}</b>명`
+      : `먼저 연락한 작성자 <b>${state.owners.size}</b>명 <span style="font-size:14px">/ 상위 ${fmt(state.offset)}개</span>`;
     if (demo && state.owners.size > before) {
       const b = state.el.querySelector("[data-big] b");
       requestAnimationFrame(() => { b.classList.add("bump"); setTimeout(() => b.classList.remove("bump"), 260); });
@@ -211,9 +211,9 @@ function show(userId) {
   try { history.replaceState(null, "", `?user=${userId}&method=${$("methodSel").value}${demo ? "&demo=1" : ""}${blur ? "&blur=1" : ""}`); } catch (e) {}
   const u = users.find(x => x.userId === userId);
   $("period").textContent = demo
-    ? `${TYPE[u?.type] || ""} 유저 한 명에게 10월 31일까지의 데이터로 만든 두 피드입니다. 빨간 동그라미는 그 뒤 일주일 동안 이 유저가 실제로 먼저 연락한 상대입니다.`
-    : `${meta.asOf.slice(0, 10)} 시점 데이터로 목록 생성 → ${meta.asOf.slice(0, 10)} ~ ${meta.end.slice(0, 16).replace("T", " ")} 실제 결과 표시 · 유저 ${userId}` +
-    (u ? ` (${TYPE[u.type] || u.type}, 시점 이후 피드 보고 연락한 상대 ${u.contacts}명)` : "");
+    ? `10월 31일 기준으로 만든 두 목록입니다. 빨간 표시는 이후 일주일 동안 사용자가 먼저 연락한 작성자의 피드입니다.`
+    : `목록 기준일 ${meta.asOf.slice(0, 10)} · 활동 집계 종료 ${meta.end.slice(0, 16).replace("T", " ")} · 사용자 ${userId}` +
+    (u ? ` (${TYPE[u.type] || u.type}, 기준일 이후 먼저 연락한 작성자 ${u.contacts}명)` : "");
   cols.left?.observer.disconnect(); cols.right?.observer.disconnect();
   cols.left = setupColumn($("colLeft"), "latest");
   cols.right = setupColumn($("colRight"), $("methodSel").value);
@@ -232,7 +232,7 @@ function applyMode() {
   document.body.classList.toggle("demo", demo);
   document.body.classList.toggle("blur", blur);
   $("demoChk").checked = demo; $("blurChk").checked = blur;
-  document.querySelector("h1").textContent = demo ? "같은 유저에게 보여 준 두 피드" : "모의 피드 비교";
+  document.querySelector("h1").textContent = demo ? "최신순과 추천 비교" : "피드 추천 비교";
 }
 $("demoChk").onchange = () => { demo = $("demoChk").checked; applyMode(); if (current != null) show(current); };
 $("blurChk").onchange = () => { blur = $("blurChk").checked; applyMode(); if (current != null) show(current); };
