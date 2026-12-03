@@ -230,6 +230,15 @@ def load_user_actions():
 threading.Thread(target=load_user_actions, daemon=True).start()
 
 app = FastAPI()
+
+
+@app.middleware("http")
+async def no_cache_pages(request, call_next):
+    """페이지·메뉴·API는 매번 새로 받게 (썸네일만 캐시) → 화면을 고치면 새로고침 한 번으로 반영"""
+    response = await call_next(request)
+    if request.url.path != "/thumb":
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 os.makedirs(THUMB_DIR, exist_ok=True)
 _pool = ThreadPoolExecutor(max_workers=8)
 _session = None
@@ -371,6 +380,66 @@ def compare(userId: int, method: str = "latest", offset: int = 0, limit: int = Q
     return _compare_state().page_payload(userId, method, offset, limit)
 
 
+_live = {"state": None, "error": None, "loading": False}
+_live_lock = threading.Lock()
+
+
+def _load_live(refresh=False):
+    try:
+        from pipeline.recommender.live_compare import LiveState
+        state = LiveState(refresh=refresh)
+        KNOWN_URLS.update(state.urls)  # 새 피드 썸네일도 /thumb로 볼 수 있게
+        _live.update(state=state, error=None)
+    except Exception as e:
+        _live["error"] = str(e)
+    finally:
+        _live["loading"] = False
+
+
+def _live_state():
+    """실서비스 피드탭 AI 추천 vs 최신순 (pipeline/recommender/live_compare.py). 처음 접속 때 백그라운드로 준비"""
+    with _live_lock:
+        if _live["state"] is None and not _live["loading"] and _live["error"] is None:
+            _live["loading"] = True
+            threading.Thread(target=_load_live, daemon=True).start()
+    if _live["error"]:
+        raise HTTPException(500, f"실서비스 비교 준비 실패: {_live['error']}")
+    if _live["state"] is None:
+        raise HTTPException(503, "라이브 데이터를 불러오는 중입니다 (1분쯤)")
+    return _live["state"]
+
+
+@app.get("/live")
+def live_page():
+    return FileResponse(os.path.join(VIEWER_DIR, "live.html"))
+
+
+@app.get("/api/live/meta")
+def live_meta():
+    return {**_live_state().meta(), "refreshing": _live["loading"]}
+
+
+@app.get("/api/live/users")
+def live_users(type: str = "all", limit: int = Query(300, le=2000)):
+    return _live_state().users_payload(type, limit)
+
+
+@app.get("/api/live/user")
+def live_user(userId: int):
+    return _live_state().user_payload(userId)
+
+
+@app.post("/api/live/refresh")
+def live_refresh():
+    """DB에서 다시 받아 새로 계산 (약 1분, 끝날 때까지 기존 결과를 계속 보여줌)"""
+    with _live_lock:
+        if _live["loading"]:
+            return {"status": "already loading"}
+        _live.update(loading=True, error=None)
+    threading.Thread(target=_load_live, kwargs={"refresh": True}, daemon=True).start()
+    return {"status": "started"}
+
+
 @app.get("/tendency")
 def tendency_page():
     return FileResponse(os.path.join(VIEWER_DIR, "tendency.html"))
@@ -484,7 +553,8 @@ def prediction_user(userId: int):
 
 @app.get("/nav.js")
 def nav_js():
-    return FileResponse(os.path.join(VIEWER_DIR, "nav.js"), media_type="text/javascript")
+    # 메뉴가 바뀌면 바로 보이도록 브라우저 캐시를 쓰지 않음
+    return FileResponse(os.path.join(VIEWER_DIR, "nav.js"), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/charts.js")

@@ -23,7 +23,7 @@
   .card p { margin: 0; color: var(--muted); flex: 1; }
   .card .stat { font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; }
 </style>
-<script src="/nav.js"></script>
+<script src="/nav.js?v=2"></script>
 </head>
 <body>
 <main>
@@ -65,6 +65,16 @@
       <p>과거 시점으로 예측했을 때 유저별로 실제 연락 클러스터를 얼마나 맞혔는지, 여러 정답·지표로 봅니다.</p>
       <div class="stat">10/1 시점 예측 → 10/30까지 정답</div>
     </a>
+    <a class="card" href="/compare">
+      <h2>모의 피드 비교</h2>
+      <p>같은 유저에게 10/31 시점의 최신순과 AI 추천 피드를 나란히 띄우고, 그 뒤 실제 연락·조회를 표시합니다.</p>
+      <div class="stat">10/31 시점 목록 → 이후 실제 행동</div>
+    </a>
+    <a class="card" href="/live">
+      <h2>실서비스 비교</h2>
+      <p>앱 피드탭에서 AI 추천과 최신순으로 눌린 피드가 실제로 연락·좋아요·스크랩으로 얼마나 이어졌는지 라이브 데이터로 봅니다.</p>
+      <div class="stat">12/1 출시 이후 · DB에서 새로 받기 가능</div>
+    </a>
   </div>
 </main>
 <script>
@@ -84,7 +94,7 @@ const loadUsers = () => fetch("/api/users?limit=1").then(r => {
 loadUsers();
 
 getJson("/api/contact").then(r => {
-  const t = r.summary;
+  const t = r.summary || r.scopes[r.scopeOrder[0]].summary;  // 방향별 범위 도입 후 전체는 첫 범위
   set("statContact", `첫 연락 ${t.contacts.toLocaleString()}건 · 10분 내 조회 ${(t.linked / t.contacts * 100).toFixed(1)}%`);
 }).catch(() => set("statContact", "분석 결과 없음"));
 </script>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실서비스 피드 비교</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; --latest: #8a8a83; --hit: #eb6834; --like: #d4477a; --scrap: #1baf7a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --latest: #8d8d86; --hit: #d95926; --like: #d4477a; --scrap: #199e70; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; --latest: #8d8d86; --hit: #d95926; --like: #d4477a; --scrap: #199e70; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 4px 0 2px; } h2 { font-size: 15px; margin: 0 0 6px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  select, input, button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  button { cursor: pointer; } input { width: 110px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  td.better { color: var(--accent); font-weight: 700; }
+  .tw { overflow-x: auto; }
+  .src { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.ai { background: var(--accent); } .dot.latest { background: var(--latest); }
+  .bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; vertical-align: middle; margin-left: 6px; }
+  .bar.ai { background: var(--accent); } .bar.latest { background: var(--latest); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .col { min-width: 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; max-height: 760px; overflow-y: auto; }
+  .card { position: relative; aspect-ratio: 3 / 4; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card.hit { outline: 3px solid var(--hit); outline-offset: -3px; }
+  .card .tags { position: absolute; left: 4px; top: 4px; display: flex; gap: 3px; flex-wrap: wrap; }
+  .tag { display: inline-block; font-size: 10.5px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: #fff; font-weight: 600; }
+  .tag.hit { background: var(--hit); } .tag.like { background: var(--like); } .tag.scrap { background: var(--scrap); }
+  .card .meta { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 10px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.7)); display: flex; justify-content: space-between; }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 20px 0; text-align: center; grid-column: 1 / -1; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } .grid { grid-template-columns: repeat(3, 1fr); } th, td { padding: 4px 4px; font-size: 11.5px; } }
+</style>
+<script src="/nav.js?v=2"></script>
+</head>
+<body>
+<main>
+  <div class="row">
+    <div>
+      <h1>실서비스 피드 비교</h1>
+      <p class="note" id="period">라이브 데이터를 불러오는 중...</p>
+    </div>
+    <button id="refreshBtn">DB에서 새로 받기</button>
+  </div>
+
+  <div class="panel">
+    <h2>피드탭 클릭 1건당 결과</h2>
+    <p class="note">앱 피드탭에서 AI 추천으로 노출된 피드(<code>exposureType = aiRecommend</code>)와 최신순 피드를 눌러 들어간 뒤 어떤 일이 있었는지 · 연락 = 누른 뒤 10분 안에 그 작성자에게 먼저 보낸 첫 메시지 · 좋아요·스크랩 = 누른 뒤 그 피드에 남긴 것</p>
+    <div class="tw" id="total"></div>
+    <p class="note" style="margin:8px 0 0">노출(화면에 뜬 피드) 로그가 없어 클릭률은 구할 수 없습니다. 그래서 "얼마나 눌렀나"가 아니라 "누른 뒤 얼마나 이어졌나"를 비교합니다. 클릭 수 차이는 AI 칸이 몇 개 섞이는지에 따라 달라지므로 성과로 보지 않습니다.</p>
+  </div>
+
+  <div class="panel">
+    <h2>날짜별 클릭당 연락 비율</h2>
+    <div class="tw" id="byDay"></div>
+  </div>
+
+  <div class="panel">
+    <h2>누른 사람 유형별</h2>
+    <div class="tw" id="byType"></div>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <label>유저 <select id="userSel"></select></label>
+      <label>유형 <select id="typeSel"><option value="all">전체</option><option value="photo">작가</option><option value="model">모델</option><option value="beauty">뷰티</option><option value="company">업체</option><option value="normal">일반</option></select></label>
+      <label>ID <input id="idInput" inputmode="numeric" placeholder="유저 ID"></label>
+      <button id="goBtn">보기</button>
+    </div>
+    <p class="note" style="margin:8px 0 0" id="userNote">유저를 고르면 그 유저가 피드탭에서 누른 피드를 AI 추천과 최신순으로 나눠 최근 순서로 보여줍니다. 위쪽은 AI와 최신순을 둘 다 누른 유저입니다.</p>
+  </div>
+  <div class="cols">
+    <div class="col"><h2 class="src"><span class="dot ai"></span>AI 추천에서 누른 피드 <span class="note" style="margin:0" id="nAi"></span></h2><div class="grid" id="gridAi"></div></div>
+    <div class="col"><h2 class="src"><span class="dot latest"></span>최신순에서 누른 피드 <span class="note" style="margin:0" id="nLatest"></span></h2><div class="grid" id="gridLatest"></div></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (n ?? 0).toLocaleString();
+const TYPE = { photo: "작가", model: "모델", beauty: "뷰티", company: "업체", normal: "일반" };
+const NAME = { ai: "AI 추천", latest: "최신순 (기존)" };
+const rate = (a, n) => n ? (a / n * 100).toFixed(1) + "%" : "–";
+const thumb = (url) => url ? `/thumb?url=${encodeURIComponent(url)}` : "";
+const sleep = (ms) => new Promise(f => setTimeout(f, ms));
+
+async function api(path) {
+  for (;;) {
+    const r = await fetch(path);
+    if (r.status === 503) { $("period").textContent = (await r.json()).detail; await sleep(4000); continue; }
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+}
+
+function pText(p) {
+  if (p == null) return "–";
+  if (p < 0.01) return "뚜렷함 (p<0.01)";
+  if (p < 0.05) return `있음 (p=${p.toFixed(3)})`;
+  return `아직 모름 (p=${p.toFixed(2)})`;
+}
+
+function totalTable(t) {
+  const metric = (key, label) => {
+    const a = t.ai, b = t.latest, ra = a.clicks ? a[key] / a.clicks : 0, rb = b.clicks ? b[key] / b.clicks : 0;
+    return `<tr><td>${label}</td>
+      <td class="${ra > rb ? "better" : ""}">${rate(a[key], a.clicks)} <span class="note">(${fmt(a[key])}건)</span></td>
+      <td class="${rb > ra ? "better" : ""}">${rate(b[key], b.clicks)} <span class="note">(${fmt(b[key])}건)</span></td>
+      <td>${pText(t.pValue[key])}</td></tr>`;
+  };
+  return `<table><thead><tr><th></th><th><span class="src"><span class="dot ai"></span>${NAME.ai}</span></th><th><span class="src"><span class="dot latest"></span>${NAME.latest}</span></th><th>차이가 우연이 아닐 근거</th></tr></thead><tbody>
+    <tr><td>클릭</td><td>${fmt(t.ai.clicks)}건</td><td>${fmt(t.latest.clicks)}건</td><td></td></tr>
+    <tr><td>누른 유저</td><td>${fmt(t.ai.users)}명</td><td>${fmt(t.latest.users)}명</td><td></td></tr>
+    <tr><td>눌린 피드의 작성자</td><td>${fmt(t.ai.owners)}명</td><td>${fmt(t.latest.owners)}명</td><td></td></tr>
+    ${metric("contacts", "클릭 후 10분 안에 연락")}
+    ${metric("likes", "클릭 후 좋아요")}
+    ${metric("scraps", "클릭 후 스크랩")}
+    <tr><td>연락이 생긴 (유저, 작성자) 쌍</td><td>${fmt(t.ai.contactPairs)}쌍</td><td>${fmt(t.latest.contactPairs)}쌍</td><td></td></tr>
+    <tr><td>눌린 피드가 올라온 지 (중앙값)</td><td>${t.ai.medianAgeDays ?? "–"}일</td><td>${t.latest.medianAgeDays ?? "–"}일</td><td></td></tr>
+  </tbody></table>`;
+}
+
+function splitTable(rows, label, keyFn) {
+  const max = Math.max(0.0001, ...rows.flatMap(r => ["ai", "latest"].map(s => r[s].clicks ? r[s].contacts / r[s].clicks : 0)));
+  const bar = (s, r) => { const v = r[s].clicks ? r[s].contacts / r[s].clicks : 0; return `<span class="bar ${s}" style="width:${Math.round(v / max * 80)}px"></span>`; };
+  return `<table><thead><tr><th>${label}</th><th>AI 클릭</th><th>AI 클릭당 연락</th><th>최신순 클릭</th><th>최신순 클릭당 연락</th><th>AI 좋아요</th><th>최신순 좋아요</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${keyFn(r)}</td><td>${fmt(r.ai.clicks)}</td>
+      <td>${rate(r.ai.contacts, r.ai.clicks)} <span class="note">(${r.ai.contacts})</span>${bar("ai", r)}</td>
+      <td>${fmt(r.latest.clicks)}</td>
+      <td>${rate(r.latest.contacts, r.latest.clicks)} <span class="note">(${r.latest.contacts})</span>${bar("latest", r)}</td>
+      <td>${rate(r.ai.likes, r.ai.clicks)}</td><td>${rate(r.latest.likes, r.latest.clicks)}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+function card(f) {
+  const tags = (f.contact ? '<span class="tag hit">연락</span>' : "") + (f.like ? '<span class="tag like">좋아요</span>' : "") + (f.scrap ? '<span class="tag scrap">스크랩</span>' : "");
+  return `<div class="card${f.contact ? " hit" : ""}" title="피드 ${f.feedId} · ${f.time} 클릭 · 올라온 지 ${f.ageDays ?? "–"}일">
+    <img loading="lazy" src="${thumb(f.url)}" alt=""><div class="tags">${tags}</div>
+    <div class="meta"><span>${TYPE[f.ownerType] || "–"}</span><span>${f.time.slice(5, 10).replace("-", "/")} · ${f.ageDays ?? "–"}일</span></div></div>`;
+}
+
+let users = [];
+async function loadUsers() {
+  const d = await api(`/api/live/users?type=${$("typeSel").value}&limit=500`);
+  users = d.items;
+  $("userSel").innerHTML = users.map(u => `<option value="${u.userId}">${u.userId} · ${TYPE[u.type] || u.type || "–"} · AI ${u.ai} / 최신 ${u.latest} · 연락 ${u.contacts}</option>`).join("");
+}
+
+async function show(userId) {
+  try { history.replaceState(null, "", `?user=${userId}`); } catch (e) {}
+  const d = await api(`/api/live/user?userId=${userId}`);
+  for (const [s, el, n] of [["ai", "gridAi", "nAi"], ["latest", "gridLatest", "nLatest"]]) {
+    const items = d.items[s];
+    $(el).innerHTML = items.length ? items.map(card).join("") : `<div class="empty">없음</div>`;
+    $(n).textContent = `${items.length}건 · 연락 ${items.filter(f => f.contact).length}`;
+  }
+  $("userNote").textContent = `유저 ${userId} (${TYPE[d.type] || d.type || "–"}) · 카드 아래: 작성자 유형, 누른 날짜 · 피드가 올라온 지 며칠 · 주황 테두리 = 누른 뒤 10분 안에 연락`;
+}
+
+async function load() {
+  const m = await api("/api/live/meta");
+  const o = m.overview;
+  $("period").textContent = `${m.start} ~ ${m.end} (한국 시각) · 피드탭 AI 추천 출시 이후 · 유저 ${fmt(Object.values(o.userMix).reduce((a, b) => a + b, 0))}명 (AI·최신순 둘 다 누름 ${fmt(o.userMix.both)}, AI만 ${fmt(o.userMix.ai)}, 최신순만 ${fmt(o.userMix.latest)})${m.refreshing ? " · 새로 받는 중" : ""}`;
+  $("total").innerHTML = totalTable(o.total);
+  $("byDay").innerHTML = splitTable(o.byDay, "날짜", r => r.day.replace("-", "/"));
+  $("byType").innerHTML = splitTable(o.byType.filter(r => r.ai.clicks + r.latest.clicks >= 20), "누른 사람", r => TYPE[r.type] || r.type || "–");
+}
+
+$("typeSel").onchange = async () => { await loadUsers(); if (users.length) { $("userSel").value = users[0].userId; show(users[0].userId); } };
+$("userSel").onchange = () => show(+$("userSel").value);
+$("goBtn").onclick = () => { const v = +$("idInput").value; if (v) show(v); };
+$("idInput").onkeydown = (e) => { if (e.key === "Enter") $("goBtn").onclick(); };
+$("refreshBtn").onclick = async () => {
+  $("refreshBtn").disabled = true; $("refreshBtn").textContent = "받는 중 (1분쯤)";
+  await fetch("/api/live/refresh", { method: "POST" });
+  for (let i = 0; i < 60; i++) { await sleep(5000); const m = await (await fetch("/api/live/meta")).json(); if (!m.refreshing) break; }
+  await load(); await loadUsers();
+  $("refreshBtn").disabled = false; $("refreshBtn").textContent = "DB에서 새로 받기";
+};
+
+(async () => {
+  try {
+    await load(); await loadUsers();
+    const start = +new URLSearchParams(location.search).get("user") || users[0]?.userId;
+    if (start) { $("userSel").value = start; show(start); }
+  } catch (e) { $("period").textContent = e.message; }
+})();
+</script>
+</body>
+</html>

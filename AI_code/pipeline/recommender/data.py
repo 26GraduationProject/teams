@@ -60,10 +60,11 @@ def _fetch_action_log_views(mysql, after):
           AND userId IS NOT NULL AND targetId IS NOT NULL""", (lo,))
 
 
-def load_raw(refresh=False):
-    if os.path.exists(CACHE) and not refresh:
-        log(f"DB 원본 캐시 사용: {CACHE}")
-        with open(CACHE, "rb") as f:
+def load_raw(refresh=False, cache=CACHE):
+    """cache: 저장 위치 (실서비스 비교는 raw_cache_live.pkl을 따로 써서 기존 분석 결과가 바뀌지 않게 함)"""
+    if os.path.exists(cache) and not refresh:
+        log(f"DB 원본 캐시 사용: {cache}")
+        with open(cache, "rb") as f:
             return pickle.load(f)
     log("DB 원본 조회")
     mysql = Mysql()
@@ -90,7 +91,7 @@ def load_raw(refresh=False):
     finally:
         mysql.conn.close()
     os.makedirs(OUT_DIR, exist_ok=True)
-    with open(CACHE, "wb") as f:
+    with open(cache, "wb") as f:
         pickle.dump(raw, f)
     return raw
 
@@ -170,8 +171,8 @@ def build_events(raw, window=WINDOW):
     return events, contact
 
 
-def load_dataset(k=500, refresh=False):
-    raw = load_raw(refresh)
+def load_dataset(k=500, refresh=False, raw=None):
+    raw = raw if raw is not None else load_raw(refresh)
     profiles = load_profiles(refresh)
     log("연락 정답 만들기")
     events, contact = build_events(raw)

@@ -22,37 +22,41 @@ METHODS = ("latest", "model", "rule")
 
 
 class CompareState:
-    def __init__(self, ds, url_of):
+    """as_of·raw·recs를 넘기면 다른 시점/데이터로 비교 (실서비스 비교: live_compare.py)"""
+
+    def __init__(self, ds, url_of, as_of=AS_OF, raw=None, recs=None, users=None):
         from experiments.analysis.contact_insights import first_contacts
         from pipeline.recommender.data import load_raw
-        from pipeline.recommender.recommend import adopted_recommender
-        from pipeline.recommender.tendency import K, TendencyRecommender
-        self.ds, self.url_of = ds, url_of
-        self.recs = {"model": adopted_recommender(as_of=AS_OF, ds=ds), "rule": TendencyRecommender(K, as_of=AS_OF, ds=ds)}
+        self.ds, self.url_of, self.as_of = ds, url_of, as_of
+        if recs is None:
+            from pipeline.recommender.recommend import adopted_recommender
+            from pipeline.recommender.tendency import K, TendencyRecommender
+            recs = {"model": adopted_recommender(as_of=as_of, ds=ds), "rule": TendencyRecommender(K, as_of=as_of, ds=ds)}
+        self.recs = recs
         self.end = max(acts[-1][0] for acts in ds.actions.values() if acts)
         latest = defaultdict(list)
         for f, lang in ds.eligible_lang.items():
             t = ds.created_of.get(f)
-            if t is not None and t < AS_OF:
+            if t is not None and t < as_of:
                 latest[lang].append((t, f))
         self.latest = {lang: [f for _, f in sorted(v, reverse=True)] for lang, v in latest.items()}
         self.contacted_after = defaultdict(set)
         self.contacted_before = defaultdict(int)   # 시점 전에 먼저 연락한 상대 수 (유저 소개용)
-        for (u, t), ts in first_contacts(load_raw()).items():
-            if AS_OF <= ts <= self.end:
+        for (u, t), ts in first_contacts(raw if raw is not None else load_raw()).items():
+            if as_of <= ts <= self.end:
                 self.contacted_after[u].add(t)
-            elif ts < AS_OF:
+            elif ts < as_of:
                 self.contacted_before[u] += 1
         self.linked_after = defaultdict(set)
         for u, _, ts, t in ds.events:
-            if ts >= AS_OF:
+            if ts >= as_of:
                 self.linked_after[u].add(t)
-        self.users = sorted(((u, len(v)) for u, v in self.linked_after.items()), key=lambda x: (-x[1], x[0]))
+        self.users = sorted(((u, len(v)) for u, v in self.linked_after.items() if users is None or u in users), key=lambda x: (-x[1], x[0]))
         self._cache, self._lock = {}, threading.Lock()
 
     def viewed_after(self, user):
         lst = self.ds.actions.get(user, [])
-        i = bisect.bisect_left(lst, AS_OF, key=lambda r: r[0])
+        i = bisect.bisect_left(lst, self.as_of, key=lambda r: r[0])
         return {f for _, f, _ in lst[i:]}
 
     def latest_for(self, user, n):
@@ -103,12 +107,12 @@ class CompareState:
         ds = self.ds
         rows = [{"userId": u, "contacts": n, "type": ds.type_of.get(u), "actions": len(ds.actions.get(u, []))}
                 for u, n in self.users if type == "all" or ds.type_of.get(u) == type]
-        return {"asOf": AS_OF.isoformat(), "end": self.end.isoformat(), "count": len(rows), "items": rows[:limit]}
+        return {"asOf": self.as_of.isoformat(), "end": self.end.isoformat(), "count": len(rows), "items": rows[:limit]}
 
     def page_payload(self, user, method, offset, limit):
         data = self.feed_list(user, method)
         ds = self.ds
-        return {"userId": user, "method": method, "asOf": AS_OF.isoformat(), "end": self.end.isoformat(),
+        return {"userId": user, "method": method, "asOf": self.as_of.isoformat(), "end": self.end.isoformat(),
                 "userType": ds.type_of.get(user), "contactedAfter": len(self.contacted_after.get(user, ())),
                 "linkedAfter": len(self.linked_after.get(user, ())),
                 "total": len(data["feeds"]), "summary": data["summary"], "items": data["feeds"][offset:offset + limit]}

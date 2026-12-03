@@ -10,6 +10,7 @@
     { href: "/tendency/behavior", label: "성향분석(행동점유율)" },
     { href: "/prediction", label: "유저별 예측률" },
     { href: "/compare", label: "모의 피드 비교" },
+    { href: "/live", label: "실서비스 비교" },
   ];
   const style = document.createElement("style");
   style.textContent = `
