@@ -11,6 +11,7 @@
     { href: "/prediction", label: "유저별 예측률" },
     { href: "/compare", label: "모의 피드 비교" },
     { href: "/live", label: "실서비스 비교" },
+    { href: "/lab", label: "실험", match: "/lab" },
   ];
   const style = document.createElement("style");
   style.textContent = `
@@ -26,7 +27,7 @@
     nav.className = "site-nav";
     nav.setAttribute("aria-label", "메뉴");
     nav.innerHTML = MENU.map(m =>
-      `<a href="${m.href}"${location.pathname === m.href ? ' aria-current="page"' : ""}>${m.label}</a>`).join("");
+      `<a href="${m.href}"${(location.pathname === m.href || (m.match && location.pathname.startsWith(m.match))) ? ' aria-current="page"' : ""}>${m.label}</a>`).join("");
     document.body.prepend(nav);
   });
 })();

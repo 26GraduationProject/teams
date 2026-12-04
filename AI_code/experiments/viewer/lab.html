@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실험 비교</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --grid: #ececE8; --accent: #2f5bd3;
+          --up: #1f7a4d; --up-bg: #e3f3ea; --down: #b4431a; --down-bg: #fbe9e1; --same-bg: #efefeb; --ref: #c2410c; --latest: #8a8a83; --sel: #eef2fd; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff;
+          --up: #5fd39a; --up-bg: #183326; --down: #f2905e; --down-bg: #3a2219; --same-bg: #2a2a27; --ref: #f08a4b; --latest: #8d8d86; --sel: #232a40; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff;
+          --up: #5fd39a; --up-bg: #183326; --down: #f2905e; --down-bg: #3a2219; --same-bg: #2a2a27; --ref: #f08a4b; --latest: #8d8d86; --sel: #232a40; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 6px 0 2px; }
+  h2 { font-size: 15px; margin: 0; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, max-content)); gap: 10px 18px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .seg button:disabled { opacity: .35; cursor: default; }
+  .seg button:active:not(:disabled) { transform: scale(.97); }
+  select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; max-width: 100%; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .kpi { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .kpi .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .s { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tw { overflow: auto; max-height: 600px; border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+  thead th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); z-index: 2; font-size: 12px; }
+  thead th:first-child { z-index: 3; }
+  th.cur, td.cur { background: var(--sel); }
+  td:first-child.cur { background: var(--panel); }
+  #pairTable tr.cur td { background: var(--sel); }
+  tr.grp td { background: var(--bg); color: var(--muted); font-size: 11.5px; padding: 4px 10px; font-weight: 500; }
+  tbody tr.row { cursor: pointer; }
+  tbody tr.row:hover td { background: var(--sel); }
+  tr.isref td:first-child::after { content: "기준"; margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: var(--same-bg); color: var(--muted); }
+  b.best { color: var(--accent); }
+  .chip { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; font-weight: 500; }
+  .chip.up { background: var(--up-bg); color: var(--up); }
+  .chip.down { background: var(--down-bg); color: var(--down); }
+  .chip.same { background: var(--same-bg); color: var(--muted); }
+  .ci { color: var(--muted); font-size: 11.5px; }
+  .dv { display: inline-block; min-width: 64px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .pairsel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .pairsel select { min-width: 150px; }
+  .swap { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 7px; padding: 4px 9px; cursor: pointer; font: inherit; font-size: 13px; }
+  .verdict { font-size: 13.5px; margin: 0 0 10px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 16px; height: 0; border-top: 2px solid; display: inline-block; }
+  .chartwrap { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; font-variant-numeric: tabular-nums; display: none; z-index: 4; }
+  dl.info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+  dl.info dt { color: var(--muted); } dl.info dd { margin: 0; }
+  .links { font-size: 12.5px; color: var(--muted); }
+  .links a { color: var(--muted); margin-right: 12px; }
+  .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .err { color: var(--down); }
+  [hidden] { display: none !important; }
+</style>
+<script src="/nav.js?v=3"></script>
+</head>
+<body>
+<main>
+  <h1>실험 비교</h1>
+  <p class="sub" id="sub">평가·지표·기준을 골라 방식별 점수를 비교합니다.</p>
+
+  <div class="panel bar" id="bar">
+    <div class="ctl">평가 <div class="seg" id="evSeg"></div></div>
+    <div class="ctl">지표 <div class="seg" id="famSeg"></div></div>
+    <div class="ctl">목록 <div class="seg" id="dSeg"></div></div>
+    <div class="ctl">기준 <select id="refSel"></select></div>
+  </div>
+
+  <div class="panel"><div class="kpis" id="kpis"></div></div>
+
+  <div class="panel">
+    <div class="head">
+      <h2>방식별 점수</h2>
+      <div class="ctl"><div class="seg" id="showSeg"><button data-v="main" aria-pressed="true">주요만</button><button data-v="all">K 전부</button></div></div>
+    </div>
+    <div class="tw"><table id="table"></table></div>
+    <p class="note" id="tNote"></p>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="head"><h2 id="kTitle">K별 점수</h2></div>
+      <div class="chartwrap"><svg id="kChart"></svg><div class="tip" id="kTip"></div></div>
+      <div class="legend" id="kLegend"></div>
+    </div>
+    <div class="panel">
+      <div class="head"><h2>두 방식 비교</h2><span class="hint">표에서 행을 누르면 A로 들어갑니다</span></div>
+      <div class="pairsel"><select id="aSel" aria-label="방식 A"></select><button class="swap" id="swap" aria-label="A와 B 바꾸기">⇄</button><select id="bSel" aria-label="방식 B"></select></div>
+      <p class="verdict" id="verdict"></p>
+      <div class="tw"><table id="pairTable"></table></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="head"><h2>평가 설정</h2><span class="hint" id="upd"></span></div>
+    <dl class="info" id="info"></dl>
+  </div>
+
+  <p class="links">예전 상세 페이지 (실행 기록·시간대별 그래프): <a href="/lab/k-search">K 탐색</a><a href="/lab/reaction">반응성 모델</a><a href="/lab/hourly/contact">1시간 단위</a></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const S = { ev: q.get("ev") || "hourly", fam: q.get("fam") || "contact", d: +(q.get("d") || 20), ref: q.get("ref") || "k1000",
+            a: q.get("a") || "", b: q.get("b") || "", show: "main" };
+let META = null, T = null;
+const DEP = [20, 40, 60, 80, 100];
+const f4 = (v) => v.toFixed(v >= 1 ? 3 : 4);
+const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + f4(Math.abs(v));
+const cls = (c) => !c ? "" : c[1] > 0 ? "up" : c[2] < 0 ? "down" : "same";
+const word = (c) => ({ up: "높음", down: "낮음", same: "비슷" })[cls(c)];
+const chip = (c) => c ? `<span class="chip ${cls(c)}">${word(c)}</span>` : "";
+const ciTxt = (c) => `<span class="ci">[${sgn(c[1])} ~ ${sgn(c[2])}]</span>`;
+const lab = (id) => T.rows.find((r) => r.id === id)?.label ?? id;
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+
+function seg(el, items, cur, on) {
+  el.innerHTML = items.map(([v, t, dis]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}"${dis ? " disabled" : ""}>${t}</button>`).join("");
+  el.onclick = (e) => { const b = e.target.closest("button"); if (b && !b.disabled) on(b.dataset.v); };
+}
+
+function syncUrl() {
+  const p = new URLSearchParams({ ev: S.ev, fam: S.fam, d: S.d, ref: S.ref, a: S.a, b: S.b });
+  history.replaceState(null, "", "/lab?" + p);
+}
+
+function controls() {
+  seg($("evSeg"), META.evals.map((e) => [e.id, e.label]), S.ev, (v) => { S.ev = v; load(); });
+  const ev = META.evals.find((e) => e.id === S.ev);
+  seg($("famSeg"), Object.entries(META.fams).map(([k, f]) => [k, f.label, !ev.fams.includes(k)]), S.fam, (v) => { S.fam = v; load(); });
+  seg($("dSeg"), DEP.map((d) => [d, `상위 ${d}`]), S.d, (v) => { S.d = +v; render(); });
+  seg($("showSeg"), [["main", "주요만"], ["all", "K 전부"]], S.show, (v) => { S.show = v; table(); });
+}
+
+async function load() {
+  const ev = META.evals.find((e) => e.id === S.ev);
+  if (!ev.fams.includes(S.fam)) S.fam = ev.fams[0];
+  controls();
+  $("table").innerHTML = `<tbody><tr><td>불러오는 중...</td></tr></tbody>`;
+  const r = await fetch(`/api/lab/compare/table?ev=${S.ev}&fam=${S.fam}&ref=${encodeURIComponent(S.ref)}`);
+  if (!r.ok) { $("table").innerHTML = `<tbody><tr><td class="err">결과를 못 불러왔습니다 (${r.status})</td></tr></tbody>`; return; }
+  T = await r.json();
+  S.ref = T.ref;
+  const ids = T.rows.map((x) => x.id);
+  if (!ids.includes(S.a)) S.a = ids.includes("k100") ? "k100" : ids.find((x) => x !== "latest");
+  if (!ids.includes(S.b) || S.b === S.a) S.b = ids.includes("k1000") && S.a !== "k1000" ? "k1000" : "latest";
+  const opts = (cur) => ["기준", "반응 모델", "K 탐색"].map((g) => {
+    const rs = T.rows.filter((x) => x.group === g);
+    return rs.length ? `<optgroup label="${g}">${rs.map((x) => `<option value="${x.id}"${x.id === cur ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</optgroup>` : "";
+  }).join("");
+  $("refSel").innerHTML = opts(S.ref);
+  $("aSel").innerHTML = opts(S.a);
+  $("bSel").innerHTML = opts(S.b);
+  $("info").innerHTML = T.info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  $("upd").textContent = `결과 갱신 ${T.updatedAt.replace("T", " ")}`;
+  render();
+  pair();
+}
+
+function render() {
+  syncUrl();
+  controls();
+  kpis();
+  table();
+  kChart();
+}
+
+function kpis() {
+  const d = S.d, fam = META.fams[S.fam], ai = T.rows.filter((r) => r.id !== "latest");
+  const best = ai.reduce((a, b) => (b.values[d] > a.values[d] ? b : a));
+  const ref = T.rows.find((r) => r.id === S.ref), lat = T.rows.find((r) => r.id === "latest");
+  const c = best.id === S.ref ? null : best.vsRef[d];
+  const cl = lat.id === S.ref ? null : lat.vsRef[d];
+  $("kpis").innerHTML = `
+    <div class="kpi"><div class="l">AI 중 최고 · 상위 ${d}</div><div class="v">${esc(best.label)}</div><div class="s">${f4(best.values[d])}${fam.unit} / 유저</div></div>
+    <div class="kpi"><div class="l">최고 AI − 기준 (${esc(ref.label)})</div><div class="v">${c ? sgn(c[0]) : "기준과 같음"} ${chip(c)}</div><div class="s">${c ? `95% 구간 ${sgn(c[1])} ~ ${sgn(c[2])}` : "&nbsp;"}</div></div>
+    <div class="kpi"><div class="l">앱 최신순 · 상위 ${d}</div><div class="v">${f4(lat.values[d])}${fam.unit}</div><div class="s">${cl ? `기준 대비 ${sgn(cl[0])}` : "&nbsp;"}</div></div>`;
+}
+
+function mainIds() {
+  const ks = T.rows.filter((r) => r.group === "K 탐색");
+  if (!ks.length) return null;
+  const keep = new Set(["latest", "k1000", "react_a", "react_b", S.ref, S.a, S.b]);
+  const near = (t) => ks.reduce((a, b) => (Math.abs(b.k - t) < Math.abs(a.k - t) ? b : a)).id;
+  [10, 30, 50, 100].forEach((t) => keep.add(near(t)));
+  Object.values(T.bestAi).forEach((id) => keep.add(id));
+  return keep;
+}
+
+function table() {
+  const d = S.d, keep = S.show === "main" ? mainIds() : null, unit = META.fams[S.fam].unit;
+  const ks = T.rows.filter((r) => r.group === "K 탐색").length;
+  $("showSeg").parentElement.hidden = !ks;
+  const head = `<thead><tr><th>방식</th>${DEP.map((x) => `<th class="${x === d ? "cur" : ""}">상위 ${x}</th>`).join("")}<th class="cur">기준 대비 · 상위 ${d}</th></tr></thead>`;
+  let body = "", g = null;
+  for (const r of T.rows) {
+    if (keep && !keep.has(r.id)) continue;
+    if (r.group !== g) { g = r.group; body += `<tr class="grp"><td colspan="${DEP.length + 2}">${g}</td></tr>`; }
+    const c = r.vsRef && r.vsRef[d];
+    body += `<tr class="row${r.id === S.ref ? " isref" : ""}" data-id="${r.id}"><td>${esc(r.label)}</td>${DEP.map((x) => {
+      const v = f4(r.values[x]);
+      return `<td class="${x === d ? "cur" : ""}">${T.bestAi[x] === r.id ? `<b class="best">${v}</b>` : v}</td>`;
+    }).join("")}<td class="cur">${c ? `<span class="dv">${sgn(c[0])}</span> ${chip(c)} ${ciTxt(c)}` : `<span class="ci">—</span>`}</td></tr>`;
+  }
+  $("table").innerHTML = head + `<tbody>${body}</tbody>`;
+  $("table").querySelectorAll("tr.row").forEach((tr) => tr.onclick = () => {
+    if (tr.dataset.id === S.b) S.b = S.a;
+    S.a = tr.dataset.id; $("aSel").value = S.a; $("bSel").value = S.b; pair(); syncUrl();
+  });
+  const hidden = keep ? T.rows.filter((r) => !keep.has(r.id)).length : 0;
+  $("tNote").textContent = `숫자 = 유저 1명 목록에 든 정답 수 (${unit}) · 파란 굵은 글씨 = 그 열에서 최고인 AI · 높음/낮음 = 95% 구간이 0을 넘지 않음, 비슷 = 차이가 우연 범위` + (hidden ? ` · K ${hidden}개 숨김` : "");
+}
+
+function kChart() {
+  const d = S.d, ks = T.rows.filter((r) => r.group === "K 탐색" && r.k).sort((a, b) => a.k - b.k);
+  const panel = $("kChart").closest(".panel");
+  panel.hidden = ks.length < 2;
+  if (panel.hidden) { $("kChart").closest(".grid2").style.gridTemplateColumns = "minmax(0,1fr)"; return; }
+  $("kChart").closest(".grid2").style.gridTemplateColumns = "";
+  $("kTitle").textContent = `K별 점수 · 상위 ${d}`;
+  const k1000 = T.rows.find((r) => r.id === "k1000"), lat = T.rows.find((r) => r.id === "latest");
+  const W = 520, H = 260, m = { l: 52, r: 16, t: 12, b: 34 };
+  const vals = ks.map((r) => r.values[d]).concat(k1000 ? [k1000.values[d]] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const showLat = lat.values[d] <= hi * 1.6 && lat.values[d] >= lo * 0.6;
+  if (showLat) { lo = Math.min(lo, lat.values[d]); hi = Math.max(hi, lat.values[d]); }
+  const pad = (hi - lo) * 0.12 || hi * 0.1; lo = Math.max(0, lo - pad); hi += pad;
+  const kmax = Math.max(...ks.map((r) => r.k));
+  const x = (k) => m.l + (k / kmax) * (W - m.l - m.r), y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${f4(v)}</text>`; }
+  for (let k = 0; k <= kmax; k += kmax > 60 ? 20 : 10) g += `<text x="${x(k)}" y="${H - m.b + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${k}</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--muted)">클러스터 수 K</text>`;
+  if (k1000) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(k1000.values[d])}" y2="${y(k1000.values[d])}" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  if (showLat) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(lat.values[d])}" y2="${y(lat.values[d])}" stroke="var(--latest)" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" points="${ks.map((r) => `${x(r.k)},${y(r.values[d])}`).join(" ")}"/>`;
+  const best = ks.reduce((a, b) => (b.values[d] > a.values[d] ? b : a));
+  ks.forEach((r) => {
+    const c = r.vsRef && r.vsRef[d], big = r === best;
+    g += `<circle cx="${x(r.k)}" cy="${y(r.values[d])}" r="${big ? 6 : 4}" fill="${cls(c) === "up" ? "var(--accent)" : "var(--panel)"}" stroke="var(--accent)" stroke-width="2"/>`;
+    g += `<rect data-id="${r.id}" x="${x(r.k) - 9}" y="${m.t}" width="18" height="${H - m.t - m.b}" fill="transparent"/>`;
+  });
+  const svg = $("kChart");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `K별 상위 ${d} 점수, 최고 ${best.label}`);
+  svg.innerHTML = g;
+  const tip = $("kTip");
+  svg.querySelectorAll("rect[data-id]").forEach((el) => {
+    el.onmouseenter = () => {
+      const r = T.rows.find((z) => z.id === el.dataset.id), c = r.vsRef && r.vsRef[d];
+      tip.innerHTML = `<b>${esc(r.label)}</b> · ${f4(r.values[d])}<br>${c ? `기준 대비 ${sgn(c[0])} [${sgn(c[1])} ~ ${sgn(c[2])}]` : "기준"}`;
+      tip.style.display = "block";
+      const bx = svg.getBoundingClientRect(), px = (x(r.k) / W) * bx.width;
+      tip.style.left = Math.min(px + 10, bx.width - tip.offsetWidth) + "px"; tip.style.top = "6px";
+    };
+    el.onmouseleave = () => { tip.style.display = "none"; };
+    el.onclick = () => { S.a = el.dataset.id; if (S.b === S.a) S.b = "k1000"; $("aSel").value = S.a; $("bSel").value = S.b; pair(); syncUrl(); };
+  });
+  $("kLegend").innerHTML = `<span><span class="sw" style="border-color:var(--accent)"></span>K 탐색 (속 찬 점 = 기준보다 확실히 높음, 큰 점 = 최고)</span>` +
+    (k1000 ? `<span><span class="sw" style="border-color:var(--ref);border-top-style:dashed"></span>지금 AI K=1000</span>` : "") +
+    (showLat ? `<span><span class="sw" style="border-color:var(--latest);border-top-style:dotted"></span>앱 최신순</span>` : `<span>앱 최신순 ${f4(lat.values[d])} (그래프 밖)</span>`);
+}
+
+async function pair() {
+  const r = await fetch(`/api/lab/compare/pair?ev=${S.ev}&fam=${S.fam}&a=${encodeURIComponent(S.a)}&b=${encodeURIComponent(S.b)}`);
+  if (!r.ok) { $("pairTable").innerHTML = `<tbody><tr><td class="err">비교 실패 (${r.status})</td></tr></tbody>`; return; }
+  const p = await r.json(), unit = META.fams[S.fam].unit;
+  const ups = p.rows.filter((x) => cls(x.diff) === "up").length, downs = p.rows.filter((x) => cls(x.diff) === "down").length;
+  $("verdict").innerHTML = S.a === S.b ? "같은 방식입니다." :
+    `A <b>${esc(p.labelA)}</b> − B <b>${esc(p.labelB)}</b>: ` + (ups && !downs ? `A가 확실히 높음 (목록 5개 중 ${ups}개)` : downs && !ups ? `A가 확실히 낮음 (목록 5개 중 ${downs}개)` : ups || downs ? `목록 길이마다 다름 (높음 ${ups} · 낮음 ${downs})` : "모든 목록 길이에서 차이가 우연 범위");
+  const mx = Math.max(...p.rows.map((x) => Math.max(Math.abs(x.diff[1]), Math.abs(x.diff[2]))), 1e-9);
+  const bar = (c) => {
+    const w = 120, cx = w / 2, sx = (v) => cx + (v / mx) * (w / 2 - 4);
+    return `<svg viewBox="0 0 ${w} 14" width="${w}" height="14" style="display:inline-block;vertical-align:middle"><line x1="${cx}" x2="${cx}" y1="0" y2="14" stroke="var(--line)"/><line x1="${sx(c[1])}" x2="${sx(c[2])}" y1="7" y2="7" stroke="var(--${cls(c) === "same" ? "muted" : cls(c)})" stroke-width="3" stroke-linecap="round"/><circle cx="${sx(c[0])}" cy="7" r="3.5" fill="var(--${cls(c) === "same" ? "muted" : cls(c)})"/></svg>`;
+  };
+  $("pairTable").innerHTML = `<thead><tr><th>목록</th><th>A</th><th>B</th><th>A − B</th><th>95% 구간</th><th></th></tr></thead><tbody>` +
+    p.rows.map((x) => `<tr class="${x.depth === S.d ? "cur" : ""}"><td>상위 ${x.depth}</td><td>${f4(x.a)}</td><td>${f4(x.b)}</td><td>${sgn(x.diff[0])} ${chip(x.diff)}</td><td class="ci">${sgn(x.diff[1])} ~ ${sgn(x.diff[2])}</td><td>${bar(x.diff)}</td></tr>`).join("") + `</tbody>`;
+}
+
+$("refSel").onchange = (e) => { S.ref = e.target.value; load(); };
+$("aSel").onchange = (e) => { S.a = e.target.value; pair(); syncUrl(); if (S.show === "main") table(); };
+$("bSel").onchange = (e) => { S.b = e.target.value; pair(); syncUrl(); if (S.show === "main") table(); };
+$("swap").onclick = () => { [S.a, S.b] = [S.b, S.a]; $("aSel").value = S.a; $("bSel").value = S.b; pair(); syncUrl(); };
+
+fetch("/api/lab/compare/meta").then((r) => r.json()).then((m) => { META = m; load(); })
+  .catch(() => { $("sub").innerHTML = `<span class="err">실험 목록을 못 불러왔습니다</span>`; });
+</script>
+</body>
+</html>

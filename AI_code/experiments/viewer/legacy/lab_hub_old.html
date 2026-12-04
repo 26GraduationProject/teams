@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실험</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --accent: #2f5bd3; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7f9dff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 8px 0 2px; }
+  .lead { color: var(--muted); margin: 0 0 16px; }
+  a.exp { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; color: inherit; text-decoration: none; }
+  a.exp:hover { border-color: var(--accent); }
+  a.exp h2 { font-size: 16px; margin: 0 0 4px; }
+  a.exp p { margin: 0; color: var(--muted); font-size: 13px; }
+  .stat { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+</style>
+<script src="/nav.js?v=3"></script>
+</head>
+<body>
+<main>
+  <h1>실험</h1>
+  <p class="lead">설정을 바꿔 가며 추천 성능을 비교하는 실험 기록입니다. 분석 페이지와 달리 실행할 때마다 나온 수치를 모두 남깁니다.</p>
+  <a class="exp" href="/lab/k-search">
+    <h2>클러스터 수 K 탐색 (4~100, 상위 20~100개)</h2>
+    <p>K마다 클러스터링과 AI 모델 학습(10월 데이터까지)을 새로 하고, 11월 하루하루를 테스트 케이스 30개로 삼아 그날 08시(한국) 목록을 그날 08시~다음날 08시에 보낸 연락 전부로 채점해 지금의 K=1000, 앱 최신순과 비교합니다 (11/1 목록 한 번으로 본 평가도 함께 보관).</p>
+    <div class="stat" id="kStat">불러오는 중...</div>
+  </a>
+  <a class="exp" href="/lab/reaction">
+    <h2>반응성 추천 모델 (연락 데이터 없이)</h2>
+    <p>연락 입력을 뺀 두 버전(연락 입력 8개만 뺌 / 행동 입력만)을 반응(조회·좋아요·댓글·스크랩)으로 학습하고, 11월 날짜별 30케이스의 실제 반응으로 피드 목록을 채점해 연락 모델·앱 최신순과 비교합니다.</p>
+    <div class="stat" id="rStat">불러오는 중...</div>
+  </a>
+  <a class="exp" href="/lab/hourly/contact">
+    <h2>1시간 단위 평가: 그 시점 최신순 vs AI 추천</h2>
+    <p>11월 매 정각(720개)마다 그 시각까지 데이터로 최신순·AI 목록을 만들고, 그 뒤 1시간의 연락·반응으로 채점합니다. 지금 AI(K=1000), K=100 연락 모델, K=100 반응성 모델 A를 비교하고, 같은 720시간으로 K 4~100도 다시 탐색했습니다. 결과는 연락·반응 두 페이지로 나눠 봅니다.</p>
+    <div class="stat" id="hStat">불러오는 중...</div>
+  </a>
+</main>
+<script>
+fetch("/api/lab/k-search?period=daily").then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+  const s = d.summary, D = s.settings.depths || [20, 100, 500], top = D.at(-1), bk = s.bestAll ?? s.best[top], best = s.ks.find(r => r.k === bk);
+  document.getElementById("kStat").textContent =
+    `K ${s.ks.length}개 · 실행 기록 ${d.runs.length}줄 · ${s.bestAll != null ? `상위 ${D.join("·")}개 종합` : `상위 ${top}개 기준`} 최고 K=${best.k} (상위 ${top}개 ${best[`owners@${top}`].toFixed(3)}명, K=1000은 ${s.baselines.k1000_adopted[`owners@${top}`].toFixed(3)}명) · ${s.updatedAt.replace("T", " ")} 갱신`;
+}).catch(() => { document.getElementById("kStat").textContent = "결과 없음"; });
+fetch("/api/lab/reaction?mode=daily").then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+  const r = d.result, w = r.methods[r.winner], top = Math.max(...Object.keys(r.methods.latest).filter(k => /^react@\d+$/.test(k)).map(k => +k.split("@")[1]));
+  document.getElementById("rStat").textContent = `채택 ${r.versions[r.winner].label} · K=${d.k} · 상위 ${top}개에 반응한 피드 ${w[`react@${top}`].toFixed(3)}개 (연락 모델 ${r.methods.contact_model[`react@${top}`].toFixed(3)}개, 최신순 ${r.methods.latest[`react@${top}`].toFixed(3)}개) · ${r.updatedAt.replace("T", " ")} 갱신`;
+}).catch(() => { document.getElementById("rStat").textContent = "결과 없음 (실행 중일 수 있음)"; });
+fetch("/api/lab/hourly").then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+  const o = d.result.overall, f = (v) => v.toFixed(4);
+  const kr = d.k, kTxt = kr ? ` · K 탐색 종합 최고: 연락 K=${kr.bestAll.contact}, 반응 K=${kr.bestAll.react}${kr.settings.pending.length ? ` (계산 중 ${kr.settings.pending.length}개)` : ""}` : "";
+  const at = [d.result.updatedAt, kr && kr.updatedAt].filter(Boolean).sort().at(-1);
+  document.getElementById("hStat").textContent = `상위 20개 연락: 최신순 ${f(o.latest["contact@20"])} · 지금 AI ${f(o.k1000_adopted["contact@20"])} · K=100 연락 ${f(o.k100_contact["contact@20"])} · K=100 반응성 ${f(o.k100_reaction["contact@20"])}명${kTxt} · ${at.replace("T", " ")} 갱신`;
+}).catch(() => { document.getElementById("hStat").textContent = "결과 없음 (실행 중일 수 있음)"; });
+</script>
+</body>
+</html>

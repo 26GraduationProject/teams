@@ -21,6 +21,8 @@ import asyncio
 import bisect
 import hashlib
 import json
+import re
+from typing import Optional
 import random
 from datetime import datetime
 import threading
@@ -438,6 +440,144 @@ def live_refresh():
         _live.update(loading=True, error=None)
     threading.Thread(target=_load_live, kwargs={"refresh": True}, daemon=True).start()
     return {"status": "started"}
+
+
+LAB_DIR = os.path.join(OUTPUT, "recommender")
+
+
+@app.get("/lab")
+def lab_page():
+    """실험 목록 (분석 페이지와 분리)"""
+    return FileResponse(os.path.join(VIEWER_DIR, "lab.html"))
+
+
+_lab_data = None
+
+
+def lab_data():
+    global _lab_data
+    if _lab_data is None:
+        from experiments.viewer.lab_data import LabData
+        _lab_data = LabData(LAB_DIR)
+    return _lab_data
+
+
+@app.get("/api/lab/compare/meta")
+def lab_compare_meta():
+    """실험 비교 페이지: 평가·지표 목록"""
+    from experiments.viewer.lab_data import meta
+    return meta()
+
+
+@app.get("/api/lab/compare/table")
+def lab_compare_table(ev: str = "hourly", fam: str = "contact", ref: str = "k1000"):
+    """평가(ev)·지표(fam)별 방식 점수표 + 기준(ref) 대비 차이 구간"""
+    try:
+        return lab_data().table(ev, fam, ref)
+    except (KeyError, FileNotFoundError) as e:
+        raise HTTPException(404, f"결과 없음: {e}")
+
+
+@app.get("/api/lab/compare/pair")
+def lab_compare_pair(ev: str, fam: str, a: str, b: str):
+    """두 방식 a − b 깊이별 차이와 95% 구간 (같은 케이스끼리 짝지은 부트스트랩)"""
+    try:
+        return lab_data().pair(ev, fam, a, b)
+    except (KeyError, FileNotFoundError) as e:
+        raise HTTPException(404, f"결과 없음: {e}")
+
+
+@app.get("/lab/k-search")
+def lab_k_search_page():
+    return FileResponse(os.path.join(VIEWER_DIR, "lab_k_search.html"))
+
+
+@app.get("/api/lab/k-search")
+def lab_k_search(period: str = "daily"):
+    """K 탐색 실험: summary.json(K별 결과·구간) + runs.jsonl(실행마다 중간 수치). pipeline/recommender/search_k.py가 씀
+    period: daily = 11월 날짜별 30케이스 (k_search/daily/), nov = 11/1 목록 → 11월 전체 (k_search/nov/), week = 11/1~11/7 (k_search/)"""
+    if period not in ("week", "nov", "daily"):
+        raise HTTPException(400, "period는 daily/nov/week 중 하나")
+    base = os.path.join(LAB_DIR, "k_search", *([period] if period != "week" else []))
+    path = os.path.join(base, "summary.json")
+    if not os.path.exists(path):
+        raise HTTPException(404, "결과 없음: pipeline/recommender/search_k.py를 먼저 실행하세요")
+    with open(path, encoding="utf-8") as f:
+        summary = json.load(f)
+    runs = []
+    log_path = os.path.join(base, "runs.jsonl")
+    if os.path.exists(log_path):
+        with open(log_path, encoding="utf-8") as f:
+            runs = [json.loads(line) for line in f if line.strip()]
+    return {"summary": summary, "runs": runs}
+
+
+@app.get("/lab/reaction")
+def lab_reaction_page():
+    return FileResponse(os.path.join(VIEWER_DIR, "lab_reaction.html"))
+
+
+@app.get("/api/lab/reaction")
+def lab_reaction(mode: str = "daily", k: Optional[int] = None):
+    """반응성 모델 실험: result.json + runs.jsonl (pipeline/recommender/train_reaction.py가 씀)
+    mode: daily = 11월 날짜별 30케이스 (.../daily/), nov = 11/1 목록 → 11월 전체
+    k: 클러스터 수. K=80은 reaction/, 그 외는 reaction/k{K}/ · 생략하면 가장 최근에 갱신된 K"""
+    if mode not in ("daily", "nov"):
+        raise HTTPException(400, "mode는 daily/nov 중 하나")
+    root = os.path.join(LAB_DIR, "reaction")
+
+    def base_of(kk):
+        return os.path.join(root, *([] if kk == 80 else [f"k{kk}"]), *(["daily"] if mode == "daily" else []))
+
+    cands = [80] + sorted(int(n[1:]) for n in os.listdir(root) if re.fullmatch(r"k\d+", n) and os.path.isdir(os.path.join(root, n))) if os.path.isdir(root) else []
+    ks = [kk for kk in cands if os.path.exists(os.path.join(base_of(kk), "result.json"))]
+    if not ks:
+        raise HTTPException(404, "결과 없음: pipeline/recommender/train_reaction.py를 먼저 실행하세요")
+    if k is None:
+        k = max(ks, key=lambda kk: os.path.getmtime(os.path.join(base_of(kk), "result.json")))
+    if k not in ks:
+        raise HTTPException(404, f"K={k} 결과 없음 (있는 K: {ks})")
+    base = base_of(k)
+    with open(os.path.join(base, "result.json"), encoding="utf-8") as f:
+        result = json.load(f)
+    runs = []
+    if os.path.exists(os.path.join(base, "runs.jsonl")):
+        with open(os.path.join(base, "runs.jsonl"), encoding="utf-8") as f:
+            runs = [json.loads(line) for line in f if line.strip()]
+    return {"result": result, "runs": runs, "k": k, "ks": ks}
+
+
+@app.get("/lab/hourly")
+def lab_hourly_page():
+    return RedirectResponse("/lab/hourly/contact")
+
+
+@app.get("/lab/hourly/{kind}")
+def lab_hourly_kind_page(kind: str):
+    """1시간 단위 평가를 지표별 페이지로: contact = 연락, reaction = 반응"""
+    if kind not in ("contact", "reaction"):
+        raise HTTPException(404, "contact 또는 reaction")
+    return FileResponse(os.path.join(VIEWER_DIR, "lab_hourly.html"))
+
+
+@app.get("/api/lab/hourly")
+def lab_hourly():
+    """1시간 단위 평가: result.json + runs.jsonl (pipeline/recommender/hourly_eval.py가 씀)"""
+    base = os.path.join(LAB_DIR, "hourly")
+    path = os.path.join(base, "result.json")
+    if not os.path.exists(path):
+        raise HTTPException(404, "결과 없음: pipeline/recommender/hourly_eval.py 실행 중일 수 있음")
+    with open(path, encoding="utf-8") as f:
+        result = json.load(f)
+    runs = []
+    if os.path.exists(os.path.join(base, "runs.jsonl")):
+        with open(os.path.join(base, "runs.jsonl"), encoding="utf-8") as f:
+            runs = [json.loads(line) for line in f if line.strip()]
+    k_result = None   # 1시간 단위 K 탐색 (pipeline/recommender/hourly_k.py), 진행 중이면 끝난 K까지
+    if os.path.exists(os.path.join(base, "k", "result.json")):
+        with open(os.path.join(base, "k", "result.json"), encoding="utf-8") as f:
+            k_result = json.load(f)
+    return {"result": result, "runs": runs, "k": k_result}
 
 
 @app.get("/tendency")

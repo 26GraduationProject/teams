@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K 탐색 실험</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --grid: #ececE8; --accent: #2f5bd3; --ref: #c2410c; --latest: #8a8a83; --worse: #b7b7b0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff; --ref: #f08a4b; --latest: #8d8d86; --worse: #55554f; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff; --ref: #f08a4b; --latest: #8d8d86; --worse: #55554f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 6px 0 2px; } h2 { font-size: 15px; margin: 0 0 8px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .conclusion p { margin: 0 0 6px; }
+  .conclusion b { color: var(--accent); }
+  .settings { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; margin: 0; }
+  .settings dt { color: var(--muted); } .settings dd { margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .chartwrap { position: relative; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+  .dotk { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; font-variant-numeric: tabular-nums; display: none; z-index: 2; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+  tr.best td { font-weight: 700; }
+  td.up { color: var(--accent); } td.down { color: var(--muted); }
+  .tw { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+  .ev { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--grid); color: var(--muted); }
+</style>
+<script src="/nav.js?v=3"></script>
+</head>
+<body>
+<main>
+  <a class="back" href="/lab">← 실험 목록</a>
+  <h1>클러스터 수 K 탐색 (4~100)</h1>
+  <p class="note" id="updated">불러오는 중...</p>
+
+  <div class="panel conclusion" id="conclusion"></div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <h2 style="margin:0">K별 성능: 실제로 연락한 상대가 피드 목록에 몇 명 들었나 (유저 평균)</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="periodSeg"><button data-p="daily" aria-pressed="true">11월 날짜별 30일</button><button data-p="nov">11/1 목록 → 11월 전체</button></div>
+      <div class="seg" id="depthSeg"></div></div></div>
+    </div>
+    <div class="chartwrap"><svg id="chart" role="img" aria-label="K별 성능 그래프"></svg><div class="tip" id="tip"></div></div>
+    <div class="legend">
+      <span><span class="dotk" style="background:var(--accent)"></span>K 탐색 (K=1000과 차이가 우연 범위)</span>
+      <span><span class="dotk" style="background:var(--worse)"></span>K=1000보다 확실히 낮음 (95% 구간이 0 아래)</span>
+      <span><span class="sw" style="border-color:var(--ref);border-top-style:dashed"></span>지금 채택된 K=1000</span>
+      <span><span class="sw" style="border-color:var(--latest);border-top-style:dashed"></span>앱 최신순</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>K별 결과</h2>
+    <p class="note" id="ciNote">괄호 = 유저 단위 부트스트랩 95% 구간 (2,000회) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음 · seed가 여러 개면 K-means 초깃값을 바꿔 돌린 결과의 유저별 평균</p>
+    <div class="tw" id="table"></div>
+  </div>
+
+  <div class="panel">
+    <h2>설정</h2>
+    <dl class="settings" id="settings"></dl>
+  </div>
+
+  <div class="panel">
+    <h2>실행 기록</h2>
+    <p class="note">실행할 때마다 나온 중간 수치를 시간순으로 모두 남김 (<code>output/recommender/k_search/runs.jsonl</code>)</p>
+    <div class="tw" id="runs"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const f3 = (v) => v == null ? "–" : v.toFixed(3);
+const sgn = (v) => (v >= 0 ? "+" : "") + v.toFixed(3);
+const ci = (c) => `${sgn(c[0])} <span class="note">[${sgn(c[1])}, ${sgn(c[2])}]</span>`;
+const cls = (c) => c[1] > 0 ? "up" : c[2] < 0 ? "down" : "";
+let data, depth = "100", period = ["daily", "nov"].includes(new URLSearchParams(location.search).get("period")) ? new URLSearchParams(location.search).get("period") : "daily";
+const depths = () => (data.summary.settings.depths || [20, 100, 500]).map(String);
+const bestK = (d) => data.summary.best[d];
+const allK = () => data.summary.bestAll ?? data.summary.best[depths().at(-1)];
+const vsBest = (r, d) => r[`vsBest@${d}`];
+
+function conclusion(s) {
+  const d = depth, rows = s.ks, best = rows.find(r => r.k === bestK(d)), all = rows.find(r => r.k === allK());
+  const base = s.baselines.k1000_adopted[`owners@${d}`], latest = s.baselines.latest[`owners@${d}`];
+  const better = rows.filter(r => r[`vsK1000@${d}`][1] > 0).map(r => r.k);
+  const worse = rows.filter(r => r[`vsK1000@${d}`][2] < 0).map(r => r.k);
+  const tied = rows.filter(r => vsBest(r, d)[2] >= 0).map(r => r.k);
+  const c = best[`vsK1000@${d}`];
+  const allLine = s.bestAll != null ? `<p>상위 ${depths().join("·")}개를 모두 고려한 종합 최고는 <b>K=${all.k}</b> (깊이마다 그 깊이 최고값 대비 비율을 평균) · ${depths().map(x => `${x}개 ${f3(all[`owners@${x}`])}`).join(" · ")}</p>` : "";
+  $("conclusion").innerHTML = `<h2>지금까지 결론 (상위 ${d}개 기준)</h2>
+    <p>가장 높은 K는 <b>K=${best.k}</b>로 유저당 ${f3(best[`owners@${d}`])}명입니다. 지금 채택된 K=1000은 ${f3(base)}명, 앱 최신순은 ${f3(latest)}명입니다.</p>
+    <p>K=${best.k}와 K=1000의 차이는 ${sgn(c[0])}명 (95% 구간 ${sgn(c[1])} ~ ${sgn(c[2])})으로, ${c[1] > 0 ? "K=1000보다 확실히 높습니다." : c[2] < 0 ? "구간 전체가 0 아래라 K=1000보다 확실히 낮습니다." : "0을 포함해서 아직 우연과 구분되지 않습니다."}</p>
+    ${allLine}
+    <p>K=1000보다 확실히 높은 K: ${better.length ? better.join(", ") : "없음"} · 확실히 낮은 K: ${worse.length ? worse.join(", ") : "없음"} · 최고 K와 우연 범위로 비슷한 K: ${tied.join(", ")}</p>
+    <p class="note" style="margin:0">${s.dailyMode ? `날짜 ${s.days.length}개 × 그날 연락한 유저 (유저·날짜 케이스 ${s.users.toLocaleString()}개) · 구간은 날짜 단위` : `평가 유저 ${s.users.toLocaleString()}명`} · ${s.settings.asOf.slice(5, 10).replace("-", "/")} ~ ${(() => { const t = new Date(s.settings.until.slice(0, 10) + "T12:00:00"); t.setDate(t.getDate() - 1); return `${String(t.getMonth() + 1).padStart(2, "0")}/${String(t.getDate()).padStart(2, "0")}`; })()} 연락 기준</p>`;
+}
+
+function chart() {
+  const s = data.summary, d = depth, rows = s.ks;
+  const W = 1100, H = 340, m = { l: 52, r: 120, t: 14, b: 40 };
+  const ref = s.baselines.k1000_adopted[`owners@${d}`], lat = s.baselines.latest[`owners@${d}`];
+  const vals = rows.map(r => r[`owners@${d}`]).concat([ref, lat]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.12 || 0.05; lo = Math.max(0, lo - pad); hi += pad;
+  const kmin = Math.min(...rows.map(r => r.k)), kmax = Math.max(...rows.map(r => r.k));
+  const x = (k) => m.l + ((k - kmin) / Math.max(1, kmax - kmin)) * (W - m.l - m.r), y = (v) => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  const ticks = 5, step = (hi - lo) / ticks;
+  let g = "";
+  for (let i = 0; i <= ticks; i++) { const v = lo + step * i; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v.toFixed(2)}</text>`; }
+  for (const k of [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].filter(k => k >= kmin && k <= kmax)) g += `<text x="${x(k)}" y="${H - m.b + 18}" text-anchor="middle" font-size="11" fill="var(--muted)">${k}</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="12" fill="var(--muted)">클러스터 수 K</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--ref)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - m.r + 8}" y="${y(ref) + 4}" font-size="12" fill="var(--text)">K=1000 ${f3(ref)}</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(lat)}" y2="${y(lat)}" stroke="var(--latest)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - m.r + 8}" y="${y(lat) + 4}" font-size="12" fill="var(--text)">최신순 ${f3(lat)}</text>`;
+  g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${rows.map(r => `${x(r.k)},${y(r[`owners@${d}`])}`).join(" ")}"/>`;
+  rows.forEach((r, i) => {
+    const worse = r[`vsK1000@${d}`][2] < 0, best = r.k === bestK(d);
+    g += `<circle cx="${x(r.k)}" cy="${y(r[`owners@${d}`])}" r="${best ? 6 : 4.5}" fill="${worse ? "var(--worse)" : "var(--accent)"}" stroke="var(--panel)" stroke-width="2"/>`;
+    g += `<rect data-i="${i}" x="${x(r.k) - 12}" y="${m.t}" width="24" height="${H - m.t - m.b}" fill="transparent"/>`;
+  });
+  const b = rows.find(r => r.k === bestK(d));
+  g += `<text x="${x(b.k)}" y="${y(b[`owners@${d}`]) - 12}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">K=${b.k}</text>`;
+  const svg = $("chart");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+  svg.querySelectorAll("rect[data-i]").forEach(el => {
+    el.onmouseenter = el.onmousemove = (e) => {
+      const r = rows[+el.dataset.i], tip = $("tip"), seeds = Object.entries(r.perSeed || {});
+      tip.innerHTML = `<b>K=${r.k}</b> · 상위 ${d}개 평균 ${f3(r[`owners@${d}`])}명<br>K=1000 대비 ${ci(r[`vsK1000@${d}`])}<br>최신순 대비 ${ci(r[`vsLatest@${d}`])}` +
+        (seeds.length > 1 ? `<br>seed별 ${seeds.map(([sd, v]) => `${sd}: ${f3(v[d])}`).join(" · ")}` : "");
+      tip.style.display = "block";
+      const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+      tip.style.left = Math.min(px + 14, box.width - tip.offsetWidth - 4) + "px"; tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + "px";
+    };
+    el.onmouseleave = () => { $("tip").style.display = "none"; };
+  });
+}
+
+function table() {
+  const s = data.summary, D = depths(), d = depth;
+  const head = `<tr><th>K</th><th>seed</th>${D.map(x => `<th>상위 ${x}</th>`).join("")}<th>${d} · K=1000 대비</th><th>${d} · 최신순 대비</th><th>${d} · 최고 K 대비</th>${s.bestAll != null ? `<th>${d} · 종합 최고 K 대비</th>` : ""}<th>1명 이상 든 유저 (${d})</th><th>학습 반복</th><th>걸린 시간</th><th>클러스터 크기 (최소/중앙/최대)</th></tr>`;
+  const empty = 4 + (s.bestAll != null ? 1 : 0);
+  const base = (name, label) => { const b = s.baselines[name]; return `<tr><td>${label}</td><td></td>${D.map(x => `<td>${f3(b[`owners@${x}`])}</td>`).join("")}${"<td></td>".repeat(empty - 1)}<td>${(b[`users@${d}`] * 100).toFixed(1)}%</td><td></td><td></td><td></td></tr>`; };
+  const rows = s.ks.map(r => `<tr class="${r.k === bestK(d) ? "best" : ""}"><td>${r.k}${r.k === s.bestAll ? " ★" : ""}</td><td>${(r.seeds || [42]).length}</td>
+    ${D.map(x => `<td>${f3(r[`owners@${x}`])}</td>`).join("")}
+    <td class="${cls(r[`vsK1000@${d}`])}">${ci(r[`vsK1000@${d}`])}</td><td class="${cls(r[`vsLatest@${d}`])}">${ci(r[`vsLatest@${d}`])}</td><td>${ci(vsBest(r, d))}</td>${s.bestAll != null ? `<td>${ci(r[`vsBestAll@${d}`])}</td>` : ""}
+    <td>${(r[`users@${d}`] * 100).toFixed(1)}%</td><td>${r.iterations}</td><td>${r.seconds}초</td>
+    <td>${r.clusterSize.min.toLocaleString()} / ${r.clusterSize.median.toLocaleString()} / ${r.clusterSize.max.toLocaleString()}</td></tr>`).join("");
+  $("table").innerHTML = `<table><thead>${head}</thead><tbody>${base("latest", "앱 최신순")}${base("k1000_adopted", "K=1000 (채택)")}${rows}</tbody></table>`;
+}
+
+function settings() {
+  const s = data.summary.settings;
+  const daily = data.summary.dailyMode;
+  const items = [daily ? ["평가 방식", `11월 하루하루가 테스트 케이스 (${data.summary.days.length}개): 그날 08시(한국)까지 데이터로 목록을 새로 만들고 08시~다음날 08시에 보낸 연락 전부로 채점 (첫 연락 여부·피드 경유 여부 무관) → 날짜별 유저 평균을 다시 날짜 평균, 구간은 날짜 단위 부트스트랩 (같은 날짜끼리 짝)`]
+      : ["평가 시점", `${s.asOf.slice(0, 10)} 데이터로 피드 목록 생성`],
+    ...(daily ? [] : [["정답 기간", `${s.asOf.slice(0, 10)} ~ ${s.until.slice(0, 10)} 전 실제 첫 연락`]]),
+    ["평가 유저", daily ? `유저·날짜 케이스 ${data.summary.users.toLocaleString()}개 (그날 연락을 보냈고 피드 활동이 있는 유저, 하루 최대 300명 무작위)` : `${data.summary.users.toLocaleString()}명 (그 기간 피드를 보고 10분 안에 첫 연락을 보낸 유저)`],
+    ["지표", `유저별 피드 목록 상위 ${depths().join("/")}개 안에, 그 기간 먼저 연락한 상대가 몇 명 들었나 (K와 무관하게 비교 가능)`],
+    ["피드 목록", `AI 모델 비율 상위 min(${s.clusters}, K)개 클러스터 → 클러스터 안 최신순, ${s.listN || 500}개 (본 피드·연락한 상대·다른 언어 제외, 작성자당 2개, 클러스터당 최신 ${s.memberCap.toLocaleString()}개 후보)`],
+    ["클러스터링", `SigLIP 2 임베딩 · ${s.kmeans}`], ["AI 모델 학습", s.train], ["데이터", `${s.data} (DB에서 새로 받은 원본)`]];
+  $("settings").innerHTML = items.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}
+
+function runs() {
+  const EV = { start: "시작", k_done: "K 완료", baselines: "기준선", summary: "요약" };
+  const rows = data.runs.slice().reverse().map(r => {
+    let what = "";
+    const D = Object.keys(r).filter(k => /^owners@\d+$/.test(k)).map(k => k.split("@")[1]);
+    if (r.event === "k_done") what = `K=${r.k}${r.seed && r.seed !== 42 ? ` (seed ${r.seed})` : ""} · ${D.map(x => `${x}: ${f3(r[`owners@${x}`])}`).join(" · ")} · 반복 ${r.iterations} · ${r.seconds}초` + (r.clusterSize ? ` · 크기 ${r.clusterSize.min}/${r.clusterSize.median}/${r.clusterSize.max}` : "");
+    else if (r.event === "baselines") { const B = (m) => Object.keys(r).filter(k => k.startsWith(m + "@")).map(k => `${k.split("@")[1]}: ${f3(r[k])}`).join(" / "); what = `최신순 ${B("latest")} · K=1000 ${B("k1000_adopted")}`; }
+    else if (r.event === "start") what = `${r.note ? r.note + " · " : ""}K ${(r.ks || []).join(", ") || "없음"}${r.seeds ? ` · seed ${r.seeds.join(", ")}` : ""} · 병렬 ${r.workers}${r.threads ? ` × ${r.threads}스레드` : ""}${r.memberCap === null ? " · 후보 제한 없음" : ""} · 유저 ${r.users}`;
+    else if (r.event === "summary") what = `최고 K: ${Object.entries(r.best || {}).map(([x, k]) => `상위 ${x} → ${k}`).join(", ")}`;
+    return `<tr><td>${r.time.replace("T", " ")}</td><td><span class="ev">${EV[r.event] || r.event}</span></td><td style="text-align:left;white-space:normal">${what}</td></tr>`;
+  }).join("");
+  $("runs").innerHTML = `<table><thead><tr><th>시각</th><th>종류</th><th style="text-align:left">내용 (상위 N개: 값)</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function depthSeg() {
+  const D = depths();
+  if (!D.includes(depth)) depth = D.includes("100") ? "100" : D[0];
+  $("depthSeg").innerHTML = D.map(x => `<button data-d="${x}" aria-pressed="${x === depth}">상위 ${x}개</button>`).join("");
+  $("depthSeg").querySelectorAll("button").forEach(b => b.onclick = () => { depth = b.dataset.d; depthSeg(); conclusion(data.summary); chart(); table(); });
+}
+
+function load() {
+  document.querySelectorAll("#periodSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.p === period));
+  return fetch(`/api/lab/k-search?period=${period}`).then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(new Error(t)))).then(d => {
+  data = d;
+  $("updated").textContent = `${d.summary.updatedAt.replace("T", " ")} 갱신 · K ${d.summary.ks.length}개 · 실행 기록 ${d.runs.length}줄 · 다시 계산: python pipeline/recommender/search_k.py --ks ... (끝나면 이 페이지에 자동 반영)`;
+  $("ciNote").firstChild.textContent = d.summary.dailyMode ? "괄호 = 날짜 단위 부트스트랩 95% 구간 (30일, 2,000회, 같은 날짜끼리 짝) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음 · seed가 여러 개면 K-means 초깃값을 바꿔 돌린 결과의 평균" : "괄호 = 유저 단위 부트스트랩 95% 구간 (2,000회) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음 · seed가 여러 개면 K-means 초깃값을 바꿔 돌린 결과의 유저별 평균";
+  depthSeg(); conclusion(d.summary); chart(); table(); settings(); runs();
+}).catch(e => { $("updated").textContent = (period === "daily" ? "날짜별 평가 (실행 중일 수 있음): " : "") + e.message; });
+}
+document.querySelectorAll("#periodSeg button").forEach(b => b.onclick = () => {
+  period = b.dataset.p;
+  try { history.replaceState(null, "", `?period=${period}`); } catch (e) {}
+  load();
+});
+load();
+</script>
+</body>
+</html>

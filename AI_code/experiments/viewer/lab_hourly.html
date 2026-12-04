@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1시간 단위 평가</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --grid: #ececE8; --accent: #2f5bd3;
+          --c-latest: #8a8a83; --c-k1000: #c2410c; --c-contact: #2f5bd3; --c-reaction: #0f8a5f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff;
+          --c-latest: #8d8d86; --c-k1000: #f08a4b; --c-contact: #7f9dff; --c-reaction: #4cc38a; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff;
+          --c-latest: #8d8d86; --c-k1000: #f08a4b; --c-contact: #7f9dff; --c-reaction: #4cc38a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 6px 0 2px; } h2 { font-size: 15px; margin: 0 0 8px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .conclusion p { margin: 0 0 6px; }
+  .settings { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; margin: 0; }
+  .settings dt { color: var(--muted); } .settings dd { margin: 0; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .chartwrap { position: relative; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; font-variant-numeric: tabular-nums; display: none; z-index: 2; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+  td.up { color: var(--accent); font-weight: 600; } td.down { color: var(--c-k1000); }
+  .tw { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 10px 0 14px; }
+  .tabs a { padding: 8px 14px; color: var(--muted); text-decoration: none; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .ev { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--grid); color: var(--muted); }
+</style>
+<script src="/nav.js?v=3"></script>
+</head>
+<body>
+<main>
+  <a class="back" href="/lab">← 실험 목록</a>
+  <h1>1시간 단위 평가: 그 시점 최신순 vs AI 추천</h1>
+  <nav class="tabs" aria-label="지표"><a href="/lab/hourly/contact" id="tab-contact">연락</a><a href="/lab/hourly/reaction" id="tab-reaction">반응</a></nav>
+  <p class="note" id="updated">불러오는 중...</p>
+
+  <div class="panel conclusion" id="conclusion"></div>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="seg" id="metricSeg" hidden><button data-m="react" aria-pressed="true">반응 (조회 포함)</button><button data-m="direct">직접 반응 (좋아요·댓글·스크랩)</button></div>
+      <div class="seg" id="depthSeg"></div>
+    </div>
+    <h2 id="tableTitle"></h2>
+    <p class="note">괄호 = 날짜 단위 부트스트랩 95% 구간 (30일, 2,000회, 같은 케이스끼리 짝) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음</p>
+    <div class="tw" id="table"></div>
+  </div>
+
+  <div class="panel" id="kPanel">
+    <h2 id="kTitle"></h2>
+    <p class="note" id="kNote"></p>
+    <div class="chartwrap"><svg id="kChart" role="img" aria-label="K별 성능 그래프"></svg><div class="tip" id="tip3"></div></div>
+    <div class="legend"><span><span class="sw" style="border-color:var(--c-contact)"></span>K 탐색 (연락 모델, 큰 점 = 종합 최고 K)</span><span><span class="sw" style="border-color:var(--c-k1000);border-top-style:dashed"></span>지금 AI (K=1000)</span><span><span class="sw" style="border-color:var(--c-latest);border-top-style:dashed"></span>앱 최신순</span></div>
+  </div>
+
+  <div class="panel">
+    <h2 id="depthTitle"></h2>
+    <p class="note">목록을 몇 개까지 보여주느냐에 따라 맞힌 수가 어떻게 늘어나는지 (11월 전체 평균)</p>
+    <div class="chartwrap"><svg id="depthChart" role="img" aria-label="상위 N개별 성능 그래프"></svg><div class="tip" id="tip2"></div></div>
+    <div class="legend" id="legend2"></div>
+  </div>
+
+  <div class="panel">
+    <h2 id="chartTitle"></h2>
+    <p class="note">한국시간 시각별 평균 (30일치). 새벽은 케이스가 적어 흔들림이 큽니다.</p>
+    <div class="chartwrap"><svg id="chart" role="img" aria-label="시각별 성능 그래프"></svg><div class="tip" id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panel">
+    <h2>설정</h2>
+    <dl class="settings" id="settings"></dl>
+  </div>
+
+  <div class="panel">
+    <h2>실행 기록</h2>
+    <div class="tw" id="runs"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const f4 = (v) => v == null ? "–" : v.toFixed(4);
+const sgn = (v) => (v >= 0 ? "+" : "") + v.toFixed(4);
+const ci = (c) => c ? `${sgn(c[0])} <span class="note">[${sgn(c[1])}, ${sgn(c[2])}]</span>` : "";
+const cls = (c) => !c ? "" : c[1] > 0 ? "up" : c[2] < 0 ? "down" : "";
+const word = (c) => c[1] > 0 ? "확실히 높음" : c[2] < 0 ? "확실히 낮음" : "우연 범위";
+const COLOR = { latest: "var(--c-latest)", k1000_adopted: "var(--c-k1000)", k100_contact: "var(--c-contact)", k100_reaction: "var(--c-reaction)" };
+const MET = { contact: ["그 1시간에 연락한 상대가 목록에 몇 명 들었나", "명"], react: ["그 1시간에 반응(조회·좋아요·댓글·스크랩)한 피드가 목록에 몇 개 들었나", "개"], direct: ["그 1시간에 좋아요·댓글·스크랩한 피드가 목록에 몇 개 들었나", "개"] };
+const KIND = location.pathname.endsWith("/reaction") ? "reaction" : "contact";
+let data, metric = KIND === "contact" ? "contact" : "react", depth = "20";
+document.getElementById(`tab-${KIND}`).setAttribute("aria-current", "page");
+document.title = `1시간 단위 평가 · ${KIND === "contact" ? "연락" : "반응"}`;
+if (KIND === "reaction") document.getElementById("metricSeg").hidden = false;
+
+function conclusion() {
+  const r = data.result, o = r.overall, L = r.settings.labels, AI = ["k1000_adopted", "k100_contact", "k100_reaction"];
+  const keys = KIND === "contact" ? ["contact@20", "contact@100"] : ["react@20", "react@100", "direct@20", "direct@100"];
+  const name = { contact: "연락한 상대", react: "반응한 피드", direct: "직접 반응한 피드" };
+  const unit = KIND === "contact" ? "명" : "개";
+  const best = (k) => AI.reduce((a, m) => o[m][k] > o[a][k] ? m : a, AI[0]);
+  const lines = keys.map(k => {
+    const [mk, d] = k.split("@"), b = best(k), vs1000 = o[b][`vsK1000:${k}`];
+    return `<p><b>${name[mk]}, 상위 ${d}개</b> — 최신순 ${f4(o.latest[k])}${unit} · ` + AI.map(m => `${L[m]} ${f4(o[m][k])}${unit}`).join(" · ") +
+      `<br><span class="note">AI 중 최고: ${L[b]}${b !== "k1000_adopted" ? ` (지금 AI 대비 ${sgn(vs1000[0])}, ${word(vs1000)})` : ""} · 최신순 대비 ${sgn(o[b][`vsLatest:${k}`][0])} (${word(o[b][`vsLatest:${k}`])})</span></p>`;
+  }).join("");
+  const cases = KIND === "contact" ? `연락 케이스 ${o.cases.contact.toLocaleString()}개` : `반응 케이스 ${o.cases.react.toLocaleString()}개`;
+  $("conclusion").innerHTML = `<h2>${KIND === "contact" ? "연락" : "반응"} 결과 (720시간, ${cases})</h2>${lines}
+    <p class="note" style="margin:0">주의: 11월에는 앱이 최신순 피드만 보여줬기 때문에 그 시간의 ${KIND === "contact" ? "연락" : "조회·반응"}이 최신순 화면에서 생겼습니다 (노출 편향). 최신순과 AI의 차이에는 이 효과가 섞여 있고, AI끼리의 비교가 더 공정합니다.</p>`;
+}
+
+function kChart() {
+  const kr = data.k;
+  if (!kr || !kr.ks.length) { $("kPanel").hidden = true; return; }
+  $("kPanel").hidden = false;
+  const key = `${metric}@${depth}`, rows = kr.ks.filter(r => r.k !== 1000), ref = kr.ks.find(r => r.k === 1000)?.[key], lat = kr.latest[key];
+  const fam = metric, bestK = kr.bestAll[fam];
+  $("kTitle").textContent = `K별: 상위 ${depth}개, ${metric === "contact" ? "연락" : metric === "react" ? "반응" : "직접 반응"} (${MET[metric][1]})`;
+  $("kNote").textContent = `같은 720시간·같은 유저로 K마다 연락 모델을 채점 · 끝난 K ${rows.length}개${kr.settings.pending.length ? ` (계산 중: K=${kr.settings.pending.join(", ")})` : ""} · 20~100 종합 최고 K=${bestK} · 속이 찬 점 = K=1000보다 확실히 높음 (95% 구간이 0 위)`;
+  const hideLatest = metric !== "contact" && lat > 3 * Math.max(...rows.map(r => r[key]));
+  const W = 1100, Ht = 300, m = { l: 56, r: 130, t: 14, b: 36 };
+  const vals = rows.map(r => r[key]).concat([ref], hideLatest ? [] : [lat]);
+  const hi = Math.max(...vals) * 1.12, lo = 0;
+  const x = (i) => m.l + i / Math.max(1, rows.length - 1) * (W - m.l - m.r), y = (v) => Ht - m.b - (v - lo) / (hi - lo) * (Ht - m.t - m.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = hi * i / 4; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v.toFixed(3)}</text>`; }
+  rows.forEach((r, i) => { g += `<text x="${x(i)}" y="${Ht - m.b + 18}" text-anchor="middle" font-size="11" fill="var(--muted)">${r.k}</text>`; });
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${Ht - 2}" text-anchor="middle" font-size="12" fill="var(--muted)">클러스터 수 K (간격은 균등)</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--c-k1000)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - m.r + 8}" y="${y(ref) + 4}" font-size="12" fill="var(--text)">K=1000 ${f4(ref)}</text>`;
+  if (!hideLatest) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(lat)}" y2="${y(lat)}" stroke="var(--c-latest)" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - m.r + 8}" y="${y(lat) + 4}" font-size="12" fill="var(--text)">최신순 ${f4(lat)}</text>`;
+  else g += `<text x="${W - m.r + 8}" y="${m.t + 10}" font-size="12" fill="var(--muted)">최신순 ${f4(lat)} (축 밖)</text>`;
+  g += `<polyline fill="none" stroke="var(--c-contact)" stroke-width="2" points="${rows.map((r, i) => `${x(i)},${y(r[key])}`).join(" ")}"/>`;
+  rows.forEach((r, i) => {
+    const sig = r[`vsK1000:${key}`];
+    g += `<circle cx="${x(i)}" cy="${y(r[key])}" r="${r.k === bestK ? 7 : 4.5}" fill="${sig && sig[1] > 0 ? "var(--c-contact)" : "var(--panel)"}" stroke="var(--c-contact)" stroke-width="2"/>`;
+    g += `<rect data-i="${i}" x="${x(i) - 20}" y="${m.t}" width="40" height="${Ht - m.t - m.b}" fill="transparent"/>`;
+  });
+  const svg = $("kChart"); svg.setAttribute("viewBox", `0 0 ${W} ${Ht}`); svg.innerHTML = g;
+  svg.querySelectorAll("rect[data-i]").forEach(el => {
+    el.onmouseenter = el.onmousemove = (e) => {
+      const r = rows[+el.dataset.i], tip = $("tip3");
+      tip.innerHTML = `<b>K=${r.k}</b>${r.k === bestK ? " (종합 최고)" : ""} · ${f4(r[key])}<br>K=1000 대비 ${ci(r[`vsK1000:${key}`])}<br>최신순 대비 ${ci(r[`vsLatest:${key}`])}` + (r[`vsBestAll:${key}`] ? `<br>종합 최고 K 대비 ${ci(r[`vsBestAll:${key}`])}` : "");
+      tip.style.display = "block";
+      const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+      tip.style.left = Math.max(0, Math.min(px + 14, box.width - tip.offsetWidth - 4)) + "px"; tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + "px";
+    };
+    el.onmouseleave = () => { $("tip3").style.display = "none"; };
+  });
+}
+
+function depthChart() {
+  const r = data.result, o = r.overall, L = r.settings.labels, D = r.settings.depths;
+  $("depthTitle").textContent = `상위 N개별: ${MET[metric][0]} (${MET[metric][1]})`;
+  const W = 1100, Ht = 280, m = { l: 56, r: 16, t: 12, b: 36 };
+  const vals = D.flatMap(d => r.settings.methods.map(x => o[x][`${metric}@${d}`]));
+  const hi = Math.max(...vals) * 1.1 || 1;
+  const x = (i) => m.l + i / (D.length - 1) * (W - m.l - m.r), y = (v) => Ht - m.b - v / hi * (Ht - m.t - m.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = hi * i / 4; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v.toFixed(3)}</text>`; }
+  D.forEach((d, i) => { g += `<text x="${x(i)}" y="${Ht - m.b + 18}" text-anchor="middle" font-size="11" fill="var(--muted)">상위 ${d}개</text>`; });
+  for (const meth of r.settings.methods) {
+    g += `<polyline fill="none" stroke="${COLOR[meth]}" stroke-width="2" points="${D.map((d, i) => `${x(i)},${y(o[meth][`${metric}@${d}`])}`).join(" ")}"/>`;
+    D.forEach((d, i) => { g += `<circle cx="${x(i)}" cy="${y(o[meth][`${metric}@${d}`])}" r="4" fill="${COLOR[meth]}" stroke="var(--panel)" stroke-width="2"/>`; });
+  }
+  D.forEach((d, i) => { g += `<rect data-i="${i}" x="${x(i) - (W - m.l - m.r) / (2 * (D.length - 1))}" y="${m.t}" width="${(W - m.l - m.r) / (D.length - 1)}" height="${Ht - m.t - m.b}" fill="transparent"/>`; });
+  const svg = $("depthChart"); svg.setAttribute("viewBox", `0 0 ${W} ${Ht}`); svg.innerHTML = g;
+  $("legend2").innerHTML = r.settings.methods.map(meth => `<span><span class="sw" style="border-color:${COLOR[meth]}"></span>${L[meth]}</span>`).join("");
+  svg.querySelectorAll("rect[data-i]").forEach(el => {
+    el.onmouseenter = el.onmousemove = (e) => {
+      const d = D[+el.dataset.i], k = `${metric}@${d}`, tip = $("tip2");
+      tip.innerHTML = `<b>상위 ${d}개</b><br>` + r.settings.methods.map(meth => `${L[meth]}: ${f4(o[meth][k])}${meth !== "latest" ? ` (최신순 대비 ${ci(o[meth][`vsLatest:${k}`])})` : ""}`).join("<br>");
+      tip.style.display = "block";
+      const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+      tip.style.left = Math.max(0, Math.min(px + 14, box.width - tip.offsetWidth - 4)) + "px"; tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + "px";
+    };
+    el.onmouseleave = () => { $("tip2").style.display = "none"; };
+  });
+}
+
+function table() {
+  const r = data.result, o = r.overall, L = r.settings.labels, D = r.settings.depths.map(String), k = `${metric}@${depth}`;
+  $("tableTitle").textContent = `${MET[metric][0]} (유저 평균)`;
+  const head = `<tr><th>방식</th>${D.map(d => `<th>상위 ${d}</th>`).join("")}<th>${depth} · 최신순 대비</th><th>${depth} · 지금 AI(K=1000) 대비</th></tr>`;
+  const rows = r.settings.methods.map(m => `<tr><td><span class="sw" style="border-color:${COLOR[m]}"></span> ${L[m]}</td>${D.map(d => `<td>${f4(o[m][`${metric}@${d}`])}</td>`).join("")}
+    <td class="${cls(o[m][`vsLatest:${k}`])}">${ci(o[m][`vsLatest:${k}`])}</td><td class="${cls(o[m][`vsK1000:${k}`])}">${ci(o[m][`vsK1000:${k}`])}</td></tr>`).join("");
+  $("table").innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+}
+
+function chart() {
+  const r = data.result, L = r.settings.labels, k = `${metric}@${depth}`, H24 = Object.keys(r.byHour).sort();
+  $("chartTitle").textContent = `시각별: 상위 ${depth}개, ${metric === "contact" ? "연락" : metric === "react" ? "반응" : "직접 반응"} (${MET[metric][1]})`;
+  const W = 1100, Ht = 320, m = { l: 56, r: 16, t: 12, b: 36 };
+  const vals = H24.flatMap(h => r.settings.methods.map(x => r.byHour[h][x][k]));
+  const hi = Math.max(...vals) * 1.1 || 1, lo = 0;
+  const x = (i) => m.l + i / 23 * (W - m.l - m.r), y = (v) => Ht - m.b - (v - lo) / (hi - lo) * (Ht - m.t - m.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v.toFixed(3)}</text>`; }
+  H24.forEach((h, i) => { if (i % 2 === 0) g += `<text x="${x(i)}" y="${Ht - m.b + 18}" text-anchor="middle" font-size="11" fill="var(--muted)">${+h}시</text>`; });
+  for (const meth of r.settings.methods) {
+    g += `<polyline fill="none" stroke="${COLOR[meth]}" stroke-width="2" points="${H24.map((h, i) => `${x(i)},${y(r.byHour[h][meth][k])}`).join(" ")}"/>`;
+    H24.forEach((h, i) => { g += `<circle cx="${x(i)}" cy="${y(r.byHour[h][meth][k])}" r="3" fill="${COLOR[meth]}" stroke="var(--panel)" stroke-width="1.5"/>`; });
+  }
+  H24.forEach((h, i) => { g += `<rect data-i="${i}" x="${x(i) - (W - m.l - m.r) / 46}" y="${m.t}" width="${(W - m.l - m.r) / 23}" height="${Ht - m.t - m.b}" fill="transparent"/>`; });
+  const svg = $("chart"); svg.setAttribute("viewBox", `0 0 ${W} ${Ht}`); svg.innerHTML = g;
+  $("legend").innerHTML = r.settings.methods.map(meth => `<span><span class="sw" style="border-color:${COLOR[meth]}"></span>${L[meth]}</span>`).join("");
+  svg.querySelectorAll("rect[data-i]").forEach(el => {
+    el.onmouseenter = el.onmousemove = (e) => {
+      const h = H24[+el.dataset.i], b = r.byHour[h], tip = $("tip");
+      tip.innerHTML = `<b>${+h}시</b> · 케이스 ${metric === "contact" ? b.cases.contact : b.cases.react}개<br>` + r.settings.methods.map(meth => `${L[meth]}: ${f4(b[meth][k])}${meth !== "latest" ? ` (최신순 대비 ${ci(b[meth][`vsLatest:${k}`])})` : ""}`).join("<br>");
+      tip.style.display = "block";
+      const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+      tip.style.left = Math.max(0, Math.min(px + 14, box.width - tip.offsetWidth - 4)) + "px"; tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + "px";
+    };
+    el.onmouseleave = () => { $("tip").style.display = "none"; };
+  });
+}
+
+function settings() {
+  const s = data.result.settings;
+  const items = [
+    ["평가 시점", `11월 매 정각 (한국시간 ${s.days[0]} 00시 ~ ${s.days.at(-1)} 23시, ${s.hours}개) · 그 시각까지 데이터로 목록 ${s.listN}개를 만들고 그 뒤 1시간의 행동으로 채점`],
+    KIND === "contact" && ["연락 지표", `그 1시간에 연락(메시지)을 보냈고 피드 활동도 있는 유저 · 정답 = 그 1시간에 메시지를 보낸 상대 전부 (첫 연락·답장 여부 무관) · 시간당 최대 ${s.cap}명 무작위`],
+    KIND === "reaction" && ["반응 지표", `그 1시간에 반응(조회·좋아요·댓글·스크랩) 1회 이상 유저 · 정답 = 그 1시간에 반응한 피드 · 시간당 최대 ${s.cap}명 무작위`],
+    ["방식", s.methods.map(m => s.labels[m]).join(" / ") + " (AI는 모두 상위 50개 클러스터 → 클러스터 안 최신순, 본 피드·연락한 상대·다른 언어 제외, 작성자당 2개)"],
+    ["평균·구간", "케이스(유저·시간)를 모두 합친 평균 · 구간은 날짜 단위로 다시 뽑는 부트스트랩"],
+    ["데이터", `${s.data} · 다시 계산: python pipeline/recommender/hourly_eval.py`]];
+  $("settings").innerHTML = items.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}
+
+function runs() {
+  const EV = { start: "시작", summary: "요약" };
+  $("runs").innerHTML = `<table><thead><tr><th>시각</th><th>종류</th><th style="text-align:left">내용</th></tr></thead><tbody>` + data.runs.slice().reverse().map(r => {
+    let what = "";
+    if (r.event === "start") what = `${r.hours}시간 중 ${r.todo}개 계산 · 병렬 ${r.workers} · 시간당 최대 ${r.cap}명`;
+    else if (r.event === "summary") what = Object.entries(r).filter(([k]) => k.includes(":")).map(([k, v]) => `${k} ${f4(v)}`).join(" · ");
+    return `<tr><td>${r.time.replace("T", " ")}</td><td><span class="ev">${EV[r.event] || r.event}</span></td><td style="text-align:left;white-space:normal">${what}</td></tr>`;
+  }).join("") + `</tbody></table>`;
+}
+
+function draw() { table(); kChart(); depthChart(); chart(); }
+document.querySelectorAll("#metricSeg button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#metricSeg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  metric = b.dataset.m; draw();
+});
+
+fetch("/api/lab/hourly").then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(new Error(t)))).then(d => {
+  data = d;
+  $("depthSeg").innerHTML = d.result.settings.depths.map(x => `<button data-d="${x}" aria-pressed="${String(x) === depth}">상위 ${x}개</button>`).join("");
+  $("depthSeg").querySelectorAll("button").forEach(b => b.onclick = () => {
+    $("depthSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    depth = b.dataset.d; draw();
+  });
+  $("updated").textContent = `${d.result.updatedAt.replace("T", " ")} 갱신 · 계산 ${Math.round(d.result.seconds / 60)}분 (병렬 합)`;
+  conclusion(); draw(); settings(); runs();
+}).catch(e => { $("updated").textContent = "결과 없음 (실행 중일 수 있음): " + e.message; });
+</script>
+</body>
+</html>

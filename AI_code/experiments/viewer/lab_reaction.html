@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>반응성 모델 실험</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de; --grid: #ececE8; --accent: #2f5bd3; --c-latest: #8a8a83; --c-contact: #c2410c; --c-a: #2f5bd3; --c-b: #0f8a6b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff; --c-latest: #8d8d86; --c-contact: #f08a4b; --c-a: #7f9dff; --c-b: #3cc49c; }
+  }
+  :root[data-theme="dark"] { --bg: #151514; --panel: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #34342f; --grid: #2a2a27; --accent: #7f9dff; --c-latest: #8d8d86; --c-contact: #f08a4b; --c-a: #7f9dff; --c-b: #3cc49c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Pretendard", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 6px 0 2px; } h2 { font-size: 15px; margin: 0 0 8px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .conclusion p { margin: 0 0 6px; } .conclusion b { color: var(--accent); }
+  .settings { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; margin: 0; }
+  .settings dt { color: var(--muted); } .settings dd { margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 8px; }
+  .group h3 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--muted); }
+  .bar { display: grid; grid-template-columns: 150px 1fr 60px; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+  .track { height: 14px; background: var(--grid); border-radius: 0 4px 4px 0; position: relative; }
+  .fill { height: 100%; border-radius: 0 4px 4px 0; }
+  .val { text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  td.up { color: var(--accent); font-weight: 600; } td.down { color: var(--muted); }
+  tr.win td:first-child { font-weight: 700; }
+  .tw { overflow-x: auto; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: -1px; }
+  .ev { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--grid); color: var(--muted); }
+  @media (max-width: 800px) { .bars { grid-template-columns: 1fr; } .bar { grid-template-columns: 110px 1fr 52px; } }
+</style>
+<script src="/nav.js?v=3"></script>
+</head>
+<body>
+<main>
+  <a class="back" href="/lab">← 실험 목록</a>
+  <h1>반응성 추천 모델 (연락 데이터 없이)</h1>
+  <p class="note" id="updated">불러오는 중...</p>
+  <div class="seg" id="modeSeg" style="margin-bottom:12px"><button data-m="daily" aria-pressed="true">11월 날짜별 30일</button><button data-m="nov">11/1 목록 → 11월 전체</button></div>
+  <div class="seg" id="kSeg" style="margin-bottom:12px"></div>
+
+  <div class="panel conclusion" id="conclusion"></div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2 style="margin:0" id="barTitle"></h2>
+      <div class="seg" id="metricSeg">
+        <button data-m="react" aria-pressed="true">반응 (조회 포함)</button><button data-m="direct">직접 반응 (좋아요·댓글·스크랩)</button><button data-m="contact">참고: 연락</button>
+      </div>
+    </div>
+    <p class="note" id="barNote" style="margin:6px 0 0"></p>
+    <div class="bars" id="bars"></div>
+  </div>
+
+  <div class="panel">
+    <h2>방식별 결과와 차이</h2>
+    <p class="note" id="ciNote">괄호 = 유저 단위 부트스트랩 95% 구간 (2,000회) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음</p>
+    <div class="tw" id="table"></div>
+  </div>
+
+  <div class="panel">
+    <h2>설정</h2>
+    <dl class="settings" id="settings"></dl>
+  </div>
+
+  <div class="panel">
+    <h2>실행 기록</h2>
+    <p class="note">실행할 때마다 나온 중간 수치 (<code>output/recommender/reaction/runs.jsonl</code>)</p>
+    <div class="tw" id="runs"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const f3 = (v) => v == null ? "–" : v.toFixed(3);
+const sgn = (v) => (v >= 0 ? "+" : "") + v.toFixed(3);
+const ci = (c) => c ? `${sgn(c[0])} <span class="note">[${sgn(c[1])}, ${sgn(c[2])}]</span>` : "–";
+const cls = (c) => !c ? "" : c[1] > 0 ? "up" : c[2] < 0 ? "down" : "";
+const ORDER = ["latest", "contact_model", "no_contact", "behavior_only"];
+const COLOR = { latest: "var(--c-latest)", contact_model: "var(--c-contact)", no_contact: "var(--c-a)", behavior_only: "var(--c-b)" };
+let DEPTHS = [20, 40, 60, 80, 100], TOP = 100;   // 결과 파일에서 다시 읽음 (옛 결과는 20/100/500)
+const METRIC = {
+  react: ["반응한 피드가 목록에 몇 개 들었나 (조회·좋아요·댓글·스크랩)", "개", "그 기간 반응 5회 이상 유저 기준 · 조회는 앱 최신순 화면을 보고 생기므로 최신순에 유리"],
+  direct: ["직접 반응(좋아요·댓글·스크랩)한 피드가 목록에 몇 개 들었나", "개", "화면 순서 영향이 조회보다 적은 지표"],
+  contact: ["참고: 먼저 연락한 상대가 목록에 몇 명 들었나", "명", "그 기간 피드를 보고 연락한 유저 기준 · 반응 모델은 연락을 학습하지 않음"],
+};
+const QS = new URLSearchParams(location.search);
+let data, metric = "react", mode = QS.get("mode") || "daily", kSel = QS.get("k");
+const name = (m) => {
+  const r = data.result;
+  return { latest: "앱 최신순", contact_model: `연락 모델 (K=${data.k})` }[m] || r.versions[m]?.label || m;
+};
+
+function conclusion() {
+  const r = data.result, M = r.methods, w = r.winner;
+  if (!w) { $("conclusion").innerHTML = "<p>아직 결과가 없습니다.</p>"; return; }
+  const other = Object.keys(r.versions).find(v => v !== w);
+  const wl = M[w]["vs_latest"][`react@${TOP}`], wc = M[w]["vs_contact_model"][`react@${TOP}`], wo = other ? M[w][`vs_${other}`][`react@${TOP}`] : null;
+  const cc = M[w]["vs_contact_model"][`contact@${TOP}`];
+  const word = (c) => c[1] > 0 ? "확실히 높음" : c[2] < 0 ? "확실히 낮음" : "우연 범위";
+  $("conclusion").innerHTML = `<h2>지금까지 결론 (반응, 상위 ${TOP}개 기준)</h2>
+    <p>채택: <b>${name(w)}</b> — 유저당 반응한 피드 ${f3(M[w][`react@${TOP}`])}개 (앱 최신순 ${f3(M.latest[`react@${TOP}`])}개, 연락 모델 ${f3(M.contact_model[`react@${TOP}`])}개)</p>
+    <p>${other ? `${name(other)} 대비 ${sgn(wo[0])}개 (${word(wo)}) · ` : ""}연락 모델 대비 ${sgn(wc[0])}개 (${word(wc)}) · 최신순 대비 ${sgn(wl[0])}개 (${word(wl)})</p>
+    <p>직접 반응(좋아요·댓글·스크랩)은 채택 버전 ${f3(M[w][`direct@${TOP}`])}개, 연락 모델 ${f3(M.contact_model[`direct@${TOP}`])}개, 최신순 ${f3(M.latest[`direct@${TOP}`])}개 · 참고로 연락 지표는 연락 모델 대비 ${sgn(cc[0])}명 (${word(cc)})</p>
+    <p class="note" style="margin:0">${r.dailyMode ? `11월 날짜 ${r.days.length}개 × 그날 반응 ${r.minActions}회 이상 유저 (하루 최대 ${r.dayUsersCap}명, 케이스 ${r.users.toLocaleString()}개, 연락 지표 케이스 ${r.contactUsers.toLocaleString()}개) · 그날 08시(한국) 목록 → 08시~다음날 08시 반응 · 구간은 날짜 단위` : `평가 유저 ${r.users.toLocaleString()}명 (연락 지표 ${r.contactUsers.toLocaleString()}명) · ${r.asOf.slice(0, 10)} 시점 목록 → ${r.asOf.slice(0, 10)} ~ ${r.until.slice(0, 10)} 전 실제 반응`}</p>`;
+}
+
+function bars() {
+  const M = data.result.methods, [title, unit, note] = METRIC[metric];
+  $("barTitle").textContent = title; $("barNote").textContent = note;
+  const methods = ORDER.filter(m => M[m]);
+  $("bars").innerHTML = DEPTHS.map(d => {
+    const key = `${metric}@${d}`, max = Math.max(...methods.map(m => M[m][key])) || 1;
+    return `<div class="group"><h3>상위 ${d}개</h3>` + methods.map(m => `<div class="bar"><span><span class="sw" style="background:${COLOR[m]}"></span>${name(m)}</span>
+      <div class="track"><div class="fill" style="width:${M[m][key] / max * 100}%;background:${COLOR[m]}"></div></div><span class="val">${f3(M[m][key])}${unit}</span></div>`).join("") + `</div>`;
+  }).join("");
+}
+
+function table() {
+  const r = data.result, M = r.methods, methods = ORDER.filter(m => M[m]);
+  const cols = [["react", "반응"], ["direct", "직접 반응"], ["contact", "연락 (참고)"]];
+  const head = `<tr><th>방식</th>${cols.map(([k, l]) => DEPTHS.map(d => `<th>${l} ${d}</th>`).join("")).join("")}<th>반응 ${TOP} · 최신순 대비</th><th>반응 ${TOP} · 연락 모델 대비</th><th>직접 ${TOP} · 연락 모델 대비</th><th>연락 ${TOP} · 연락 모델 대비</th><th>학습 반복</th></tr>`;
+  const rows = methods.map(m => `<tr class="${m === r.winner ? "win" : ""}"><td><span class="sw" style="background:${COLOR[m]}"></span>${name(m)}${m === r.winner ? " (채택)" : ""}</td>
+    ${cols.map(([k]) => DEPTHS.map(d => `<td>${f3(M[m][`${k}@${d}`])}</td>`).join("")).join("")}
+    <td class="${cls(M[m].vs_latest?.[`react@${TOP}`])}">${ci(M[m].vs_latest?.[`react@${TOP}`])}</td>
+    <td class="${cls(M[m].vs_contact_model?.[`react@${TOP}`])}">${ci(M[m].vs_contact_model?.[`react@${TOP}`])}</td>
+    <td class="${cls(M[m].vs_contact_model?.[`direct@${TOP}`])}">${ci(M[m].vs_contact_model?.[`direct@${TOP}`])}</td>
+    <td class="${cls(M[m].vs_contact_model?.[`contact@${TOP}`])}">${ci(M[m].vs_contact_model?.[`contact@${TOP}`])}</td>
+    <td>${r.versions[m]?.iterations ?? ""}</td></tr>`).join("");
+  const ab = Object.keys(r.versions);
+  const extra = ab.length === 2 ? `<p class="note" style="margin:8px 0 0">A − B: 반응 ${TOP} ${ci(M[ab[0]][`vs_${ab[1]}`][`react@${TOP}`])} · 반응 ${DEPTHS[0]} ${ci(M[ab[0]][`vs_${ab[1]}`][`react@${DEPTHS[0]}`])} · 직접 ${TOP} ${ci(M[ab[0]][`vs_${ab[1]}`][`direct@${TOP}`])}</p>` : "";
+  $("table").innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>${extra}`;
+}
+
+function settings() {
+  const r = data.result;
+  const items = [["클러스터", `K=${r.k} (K 탐색에서 고른 값, 11/1 이전 피드로 학습한 중심점)`],
+    ["학습 정답", "기간 안 반응(조회·좋아요·댓글·스크랩, 가중치 1)의 클러스터 비율 · 기간 행동 5회 이상 유저 · 스냅샷당 3,000명 표본"],
+    ["학습 기간", "스냅샷 7/1~10/1 보름 간격, 검증 10/15로 반복 수 결정 → 합쳐 다시 학습 (10월 데이터까지)"],
+    ...Object.entries(r.versions).map(([v, x]) => [x.label, `뺀 입력 ${x.drop.length}개: ${x.drop.join(", ")}`]),
+    ["피드 목록", `AI 비율 상위 50개 클러스터 → 클러스터 안 최신순 ${TOP}개 (본 피드·연락한 상대·다른 언어 제외, 작성자당 2개)`],
+    ["평가", r.dailyMode ? `11월 하루하루가 테스트 케이스 (${r.days.length}개): 그날 08시(한국)까지 데이터로 목록을 새로 만들고 08시~다음날 08시의 반응·연락(그날 보낸 연락 전부)으로 채점 → 날짜별 유저 평균을 다시 날짜 평균 · 그날 반응 ${r.minActions}회 이상 유저 (하루 최대 ${r.dayUsersCap}명 무작위)`
+      : `${r.asOf.slice(0, 10)} 시점 목록 → ${r.asOf.slice(0, 10)} ~ ${r.until.slice(0, 10)} 전 실제 반응 · 반응 ${r.minActions}회 이상 유저 ${r.users.toLocaleString()}명`],
+    ["연락 모델", `같은 K=${data.k}, 연락 입력 포함·연락 정답으로 학습 (K 탐색 모델)`]];
+  $("settings").innerHTML = items.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}
+
+function runs() {
+  const EV = { start: "시작", trained: "학습 완료", evaluated: "평가", summary: "요약" };
+  $("runs").innerHTML = `<table><thead><tr><th>시각</th><th>종류</th><th style="text-align:left">내용</th></tr></thead><tbody>` +
+    data.runs.slice().reverse().map(r => {
+      let what = "";
+      if (r.event === "start") what = `K=${r.k} · 평가 유저 반응 ${r.users} / 연락 ${r.contactUsers} · ${Object.values(r.versions).join(", ")}`;
+      else if (r.event === "trained") what = `${name(r.version)} · 반복 ${r.iterations} · ${r.seconds}초`;
+      else if (r.event === "evaluated") { const L = (m) => Object.keys(r).filter(k => k.startsWith(m + "@")).map(k => f3(r[k])).join(" / "); what = `${name(r.version)} · 반응 ${L("react")} · 직접 ${L("direct")} · 연락 ${L("contact")}`; }
+      else if (r.event === "summary") what = `채택 ${name(r.winner)}`;
+      return `<tr><td>${r.time.replace("T", " ")}</td><td><span class="ev">${EV[r.event] || r.event}</span></td><td style="text-align:left;white-space:normal">${what}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+}
+
+document.querySelectorAll("#metricSeg button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#metricSeg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  metric = b.dataset.m; bars();
+});
+
+function load() {
+  document.querySelectorAll("#modeSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.m === mode));
+  return fetch(`/api/lab/reaction?mode=${mode}${kSel ? `&k=${kSel}` : ""}`).then(r => r.ok ? r.json() : r.text().then(t => Promise.reject(new Error(t)))).then(d => {
+  data = d; kSel = d.k;
+  DEPTHS = Object.keys(d.result.methods.latest).filter(k => /^react@\d+$/.test(k)).map(k => +k.split("@")[1]).sort((a, b) => a - b); TOP = DEPTHS.at(-1);
+  $("kSeg").innerHTML = d.ks.map(k => `<button data-k="${k}" aria-pressed="${k === d.k}">K=${k}</button>`).join("");
+  $("kSeg").querySelectorAll("button").forEach(b => b.onclick = () => { kSel = +b.dataset.k; syncUrl(); load(); });
+  $("ciNote").textContent = d.result.dailyMode ? "괄호 = 날짜 단위 부트스트랩 95% 구간 (30일, 2,000회, 같은 날짜끼리 짝) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음" : "괄호 = 유저 단위 부트스트랩 95% 구간 (2,000회) · 구간이 0을 넘지 않으면 차이가 우연일 수 있음";
+  $("updated").textContent = `${d.result.updatedAt.replace("T", " ")} 갱신 · 실행 기록 ${d.runs.length}줄 · 다시 계산: python pipeline/recommender/train_reaction.py`;
+  conclusion(); bars(); table(); settings(); runs();
+}).catch(e => { $("updated").textContent = (mode === "daily" ? "날짜별 평가 (실행 중일 수 있음): " : "") + e.message; });
+}
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  mode = b.dataset.m; kSel = null;
+  syncUrl();
+  load();
+});
+function syncUrl() { try { history.replaceState(null, "", `?mode=${mode}${kSel ? `&k=${kSel}` : ""}`); } catch (e) {} }
+load();
+</script>
+</body>
+</html>
