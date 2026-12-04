@@ -92,6 +92,12 @@
 
   <div class="panel"><div class="kpis" id="kpis"></div></div>
 
+  <div class="panel" id="kPanel">
+    <div class="head"><h2 id="kTitle">K별 점수</h2></div>
+    <div class="chartwrap"><svg id="kChart"></svg><div class="tip" id="kTip"></div></div>
+    <div class="legend" id="kLegend"></div>
+  </div>
+
   <div class="panel">
     <div class="head">
       <h2>방식별 점수</h2>
@@ -101,18 +107,11 @@
     <p class="note" id="tNote"></p>
   </div>
 
-  <div class="grid2">
-    <div class="panel">
-      <div class="head"><h2 id="kTitle">K별 점수</h2></div>
-      <div class="chartwrap"><svg id="kChart"></svg><div class="tip" id="kTip"></div></div>
-      <div class="legend" id="kLegend"></div>
-    </div>
-    <div class="panel">
+  <div class="panel">
       <div class="head"><h2>두 방식 비교</h2><span class="hint">표에서 행을 누르면 A로 들어갑니다</span></div>
       <div class="pairsel"><select id="aSel" aria-label="방식 A"></select><button class="swap" id="swap" aria-label="A와 B 바꾸기">⇄</button><select id="bSel" aria-label="방식 B"></select></div>
       <p class="verdict" id="verdict"></p>
       <div class="tw"><table id="pairTable"></table></div>
-    </div>
   </div>
 
   <div class="panel">
@@ -237,13 +236,11 @@ function table() {
 
 function kChart() {
   const d = S.d, ks = T.rows.filter((r) => r.group === "K 탐색" && r.k).sort((a, b) => a.k - b.k);
-  const panel = $("kChart").closest(".panel");
-  panel.hidden = ks.length < 2;
-  if (panel.hidden) { $("kChart").closest(".grid2").style.gridTemplateColumns = "minmax(0,1fr)"; return; }
-  $("kChart").closest(".grid2").style.gridTemplateColumns = "";
+  $("kPanel").hidden = ks.length < 2;
+  if ($("kPanel").hidden) return;
   $("kTitle").textContent = `K별 점수 · 상위 ${d}`;
   const k1000 = T.rows.find((r) => r.id === "k1000"), lat = T.rows.find((r) => r.id === "latest");
-  const W = 520, H = 260, m = { l: 52, r: 16, t: 12, b: 34 };
+  const W = Math.max(320, Math.round($("kPanel").clientWidth - 32)), H = W < 600 ? 220 : 280, m = { l: 52, r: 16, t: 12, b: 34 };
   const vals = ks.map((r) => r.values[d]).concat(k1000 ? [k1000.values[d]] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const showLat = lat.values[d] <= hi * 1.6 && lat.values[d] >= lo * 0.6;
@@ -307,6 +304,8 @@ $("aSel").onchange = (e) => { S.a = e.target.value; pair(); syncUrl(); if (S.sho
 $("bSel").onchange = (e) => { S.b = e.target.value; pair(); syncUrl(); if (S.show === "main") table(); };
 $("swap").onclick = () => { [S.a, S.b] = [S.b, S.a]; $("aSel").value = S.a; $("bSel").value = S.b; pair(); syncUrl(); };
 
+let rz;
+addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => T && kChart(), 150); });
 fetch("/api/lab/compare/meta").then((r) => r.json()).then((m) => { META = m; load(); })
   .catch(() => { $("sub").innerHTML = `<span class="err">실험 목록을 못 불러왔습니다</span>`; });
 </script>
