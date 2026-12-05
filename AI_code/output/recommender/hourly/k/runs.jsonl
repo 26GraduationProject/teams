@@ -48,3 +48,6 @@
 {"time": "2026-12-05T09:21:05", "event": "summary", "ks": [4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 1000], "bestAll": {"contact": 100, "react": 10, "direct": 6}}
 {"time": "2026-12-05T09:21:06", "event": "summary", "ks": [4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 1000], "bestAll": {"contact": 100, "react": 10, "direct": 6}}
 {"time": "2026-12-05T12:46:14", "event": "start", "ks": ["react_a_k80"], "tasks": 720, "workers": 8}
+{"time": "2026-12-05T13:24:16", "event": "summary", "ks": [4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 1000], "bestAll": {"contact": 100, "react": 10, "direct": 6}}
+{"time": "2026-12-05T13:24:17", "event": "summary", "ks": [4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 1000], "bestAll": {"contact": 100, "react": 10, "direct": 6}}
+{"time": "2026-12-05T13:24:25", "event": "start", "ks": ["react_a_k90"], "tasks": 720, "workers": 8}

@@ -30,7 +30,13 @@ MODELS = {
     2: {"dir": "2.ViT-L-14_noPCA", "label": "ViT-L/14 · PCA 제거", "embedding": "ViT-L/14", "train_mode": "realtime", "serving_k": 1000},
     3: {"dir": "3.SigLIP2", "label": "SigLIP 2", "embedding": "ViT-SO400M-14-SigLIP2-378", "train_mode": "realtime", "serving_k": 1000},
     4: {"dir": "4.DINOv2", "label": "DINOv2", "embedding": "dinov2_vitl14", "train_mode": "realtime", "serving_k": 1000},
+    # 2026-12-05 채택: 추천 K 탐색(pipeline/recommender/search_k.py)의 중심점을 그대로 씀 (클러스터 번호 = 중심점 순서)
+    5: {"dir": "5.SigLIP2_contact", "label": "SigLIP 2 · K=100 (연락 추천)", "embedding": "ViT-SO400M-14-SigLIP2-378", "train_mode": "k_search", "serving_k": 100},
+    6: {"dir": "6.SigLIP2_reaction", "label": "SigLIP 2 · K=30 (반응 추천)", "embedding": "ViT-SO400M-14-SigLIP2-378", "train_mode": "k_search", "serving_k": 30},
 }
+
+# 매일 배치(pipeline/run_daily_batch.sh)가 돌리는 모델. 2·3·4번은 2026-12-05부터 갱신 중단
+BATCH_MODELS = [5, 6]
 
 
 def embedding_slug(name: str) -> str:

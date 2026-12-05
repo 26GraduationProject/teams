@@ -4,11 +4,16 @@
     userFeedAiModel  유저 모델 등록 (--title, --content, 처음 한 번 또는 --new)
     userFeedCluster  유저마다 상위 ADOPTED_CLUSTERS(50)개: feedClusterId = 클러스터 번호(feedCluster.clusterId),
                      clusterRank = 1부터 순위, ratio = 피드 배분 비율 (유저당 합 1, 소수 5자리)
-    클러스터 번호는 feedAiModelId=FEED_MODEL_ID(3, SigLIP 2 · K=1000) 기준 → userFeedAiModel.content에 적어 둠
+    클러스터 번호는 contact = feedAiModel 5번, react = 6번, v2·tendency = 3번(K=1000) 기준 → userFeedAiModel.content에 적어 둠
+    contact·react를 --new로 등록하면 받은 userFeedAiModelId를 output/recommender/serving/user_models.json에 적어 두고,
+    다음부터는 --model-id 없이 실행하면 그 번호의 행을 교체함 (매일 배치)
 
 --kind
-    v2        채택 모델 (AI 모델, 연락 데이터 사용, mix_k1000_v2_oct): 유저마다 50개
-    tendency  성향별 AI 모델 (연락 데이터 사용, mix_k1000_v4_message, 9/15까지 학습): 입력 = v2 입력 + 성향,
+    contact   운영 연락 추천 (2026-12-05 채택, serving.py): 클러스터 = feedAiModel 5번 (K=100), 유저마다 50개
+    react     운영 반응 추천 (2026-12-05 채택, serving.py): 클러스터 = feedAiModel 6번 (K=30), 유저마다 상위 50개 (K=30이라 실제 30개)
+              contact·react는 운영용 데이터 캐시(output/recommender/serving/)를 씀. --refresh면 DB에서 새로 받음
+    v2        (갱신 중단) 예전 채택 모델 (AI 모델, 연락 데이터 사용, mix_k1000_v2_oct): 유저마다 50개
+    tendency  (갱신 중단) 성향별 AI 모델 (연락 데이터 사용, mix_k1000_v4_message, 9/15까지 학습): 입력 = v2 입력 + 성향,
               성향별 개수 = tendency_models.json의 평균 50개 배분 (분산 75, 집중 50, 보통 40, 소량 35, 탐색 35)
               성향은 데이터 끝 시점의 TendencyRecommender로 판단
 
@@ -17,10 +22,10 @@
 기본은 미리보기, --execute 를 붙여야 DB에 씀. 쓰기 계정은 MYSQL_USER/MYSQL_PASSWORD 환경 변수로 지정
 
 실행:
-    python pipeline/recommender/upload_user_clusters.py --new --title "..." --content "..."            # 미리보기
-    python pipeline/recommender/upload_user_clusters.py --new --title "..." --content "..." --execute  # 등록 + 반영
-    python pipeline/recommender/upload_user_clusters.py --model-id 1 --execute                          # 갱신
-    python pipeline/recommender/upload_user_clusters.py --kind tendency --model-id 2 --execute          # 성향별 모델 갱신
+    python pipeline/recommender/upload_user_clusters.py --kind contact --new --title "..." --content "..."            # 미리보기
+    python pipeline/recommender/upload_user_clusters.py --kind contact --new --title "..." --content "..." --execute  # 등록 + 반영
+    python pipeline/recommender/upload_user_clusters.py --kind contact --refresh --execute                             # 매일 갱신
+    python pipeline/recommender/upload_user_clusters.py --kind v2 --model-id 1 --execute                              # (예전) 갱신
 """
 
 import os
@@ -40,6 +45,7 @@ import numpy as np
 from pipeline.recommender.data import OUT_DIR, log
 from pipeline.recommender.features import user_rows
 from pipeline.recommender.recommend import ADOPTED_CLUSTERS, adopted_recommender
+from pipeline.recommender.serving import SERVING, TOP_CLUSTERS
 from utils.Mysql import Mysql
 
 load_dotenv()
@@ -70,8 +76,14 @@ class TendencyModelMix:
         return [{"clusterId": r.clusters[i], "ratio": float(v)} for i, v in zip(order, p / p.sum())]
 
 
-def compute_rows(days, kind="v2"):
-    rec = adopted_recommender()
+def compute_rows(days, kind="v2", refresh=False):
+    if kind in SERVING:
+        from pipeline.recommender.serving import load_base, recommender
+        rec = recommender(load_base(refresh), kind)
+        top = TOP_CLUSTERS
+    else:
+        rec = adopted_recommender()
+        top = ADOPTED_CLUSTERS
     ds = rec.ds
     mixer = TendencyModelMix(rec) if kind == "tendency" else None
     end = max(a[-1][0] for a in ds.actions.values() if a)
@@ -79,7 +91,7 @@ def compute_rows(days, kind="v2"):
     log(f"대상 유저 {len(users):,}명 (데이터 끝 {end:%Y-%m-%d %H:%M}, 최근 {days or '전체'}일)")
     rows, start = [], time.time()
     for i, u in enumerate(users, 1):
-        for rank, m in enumerate(mixer.mix(u) if mixer else rec.mix(u, ADOPTED_CLUSTERS), 1):
+        for rank, m in enumerate(mixer.mix(u) if mixer else rec.mix(u, top), 1):
             rows.append((int(u), int(m["clusterId"]), rank, round(float(m["ratio"]), 5)))
         if i % 2000 == 0:
             log(f"  - {i:,}/{len(users):,}명 ({time.time() - start:.0f}초)")
@@ -89,20 +101,27 @@ def compute_rows(days, kind="v2"):
 
 def main():
     parser = argparse.ArgumentParser()
-    mode = parser.add_mutually_exclusive_group(required=True)
+    mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--new", action="store_true", help="userFeedAiModel에 새 유저 모델 등록 후 반영")
     mode.add_argument("--model-id", type=int, help="기존 userFeedAiModelId의 행을 교체")
     parser.add_argument("--title", help="--new: userFeedAiModel.title")
     parser.add_argument("--content", default="", help="--new: userFeedAiModel.content")
     parser.add_argument("--active", action="store_true", help="--new: isActive='true'로 등록")
     parser.add_argument("--days", type=int, default=30, help="최근 N일 행동 유저만 (0이면 전체)")
-    parser.add_argument("--kind", choices=["v2", "tendency"], default="v2")
+    parser.add_argument("--kind", choices=["contact", "react", "v2", "tendency"], required=True)
+    parser.add_argument("--refresh", action="store_true", help="contact·react: DB 원본을 새로 받아 운영 캐시 갱신")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     if args.new and not args.title:
         parser.error("--new 에는 --title 이 필요합니다")
 
-    rows, end = compute_rows(args.days, args.kind)
+    registry = os.path.join(OUT_DIR, "serving", "user_models.json")
+    known = json.load(open(registry, encoding="utf-8")) if os.path.exists(registry) else {}
+    if not args.new and args.model_id is None:
+        if args.kind not in known:
+            parser.error(f"--kind {args.kind}: 등록된 userFeedAiModelId가 없습니다 ({registry}). --new 또는 --model-id")
+        args.model_id = known[args.kind]
+    rows, end = compute_rows(args.days, args.kind, args.refresh)
     print(f"  - 예시 (userId, 클러스터, 순위, 비율): {rows[:3]}")
     mysql = Mysql()
     try:
@@ -132,6 +151,10 @@ def main():
             for s in range(0, len(rows), BATCH_SIZE):
                 mysql.cursor.executemany(INSERT_QUERY, [(u, model_id, c, r, x) for u, c, r, x in rows[s:s + BATCH_SIZE]])
             mysql.conn.commit()
+            if args.new and args.kind in SERVING:   # 커밋된 뒤에만 번호를 적어 둠
+                os.makedirs(os.path.dirname(registry), exist_ok=True)
+                with open(registry, "w", encoding="utf-8") as f:
+                    json.dump({**known, args.kind: model_id}, f, indent=1)
             log(f"완료: userFeedAiModelId={model_id}, {len(rows):,}행 커밋 (데이터 기준 {end:%Y-%m-%d %H:%M})")
         except Exception:
             mysql.conn.rollback()

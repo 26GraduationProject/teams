@@ -90,16 +90,16 @@ def load_raw(refresh=False, cache=CACHE):
         raw["views"] = [*raw["views"], *_fetch_action_log_views(mysql, log_end)]
     finally:
         mysql.conn.close()
-    os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
     with open(cache, "wb") as f:
         pickle.dump(raw, f)
     return raw
 
 
-def load_profiles(refresh=False):
+def load_profiles(refresh=False, cache=PROFILE_CACHE):
     """사람 조건: {userId: 값} — 현재 프로필 기준 (과거 시점 값은 DB에 없음)"""
-    if os.path.exists(PROFILE_CACHE) and not refresh:
-        with open(PROFILE_CACHE, "rb") as f:
+    if os.path.exists(cache) and not refresh:
+        with open(cache, "rb") as f:
             return pickle.load(f)
     log("프로필 조회")
     mysql = Mysql()
@@ -117,7 +117,8 @@ def load_profiles(refresh=False):
     for u, x in fields:
         field_of[u].add(x)
     profiles = {"area": dict(area_of), "field": dict(field_of), "sex": dict(sexes), "pay": dict(pays)}
-    with open(PROFILE_CACHE, "wb") as f:
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    with open(cache, "wb") as f:
         pickle.dump(profiles, f)
     return profiles
 
@@ -171,9 +172,25 @@ def build_events(raw, window=WINDOW):
     return events, contact
 
 
-def load_dataset(k=500, refresh=False, raw=None):
+def load_incremental(name):
+    """batch_assign.py가 저장한 새 피드 임베딩 (incremental/*.npz) → (feedIds, 정규화 벡터)"""
+    import glob
+    ids, vecs = [], []
+    for p in sorted(glob.glob(os.path.join(paths.embedding_dir(name), "incremental", "*.npz"))):
+        z = np.load(p, allow_pickle=True)
+        ids.extend(int(f.split("_")[1]) for f in z["filenames"])
+        vecs.append(z["features"].astype(np.float32))
+    if not ids:
+        return np.zeros(0, dtype=np.int64), np.zeros((0, 0), np.float32)
+    v = np.concatenate(vecs)
+    v /= np.linalg.norm(v, axis=1, keepdims=True) + 1e-9
+    return np.array(ids), v
+
+
+def load_dataset(k=500, refresh=False, raw=None, profiles=None, incremental=False):
+    """incremental=True: saved_features_all.npz 뒤에 올라온 새 피드 임베딩(incremental/)도 붙임 (운영 배치용, 실험은 기본값 그대로)"""
     raw = raw if raw is not None else load_raw(refresh)
-    profiles = load_profiles(refresh)
+    profiles = profiles if profiles is not None else load_profiles(refresh)
     log("연락 정답 만들기")
     events, contact = build_events(raw)
     log(f"  - 연락으로 이어진 피드: {len(events):,}건")
@@ -191,6 +208,14 @@ def load_dataset(k=500, refresh=False, raw=None):
     feed_ids = np.array([int(f.split("_")[1]) for f in emb["filenames"]])
     vectors = emb["features"].astype(np.float32)
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9
+    if incremental:
+        inc_ids, inc_vecs = load_incremental(cfg["embedding"])
+        have = set(feed_ids.tolist())
+        keep = [i for i, f in enumerate(inc_ids.tolist()) if f not in have and not have.add(f)]
+        if keep:
+            feed_ids = np.concatenate([feed_ids, inc_ids[keep]])
+            vectors = np.concatenate([vectors, inc_vecs[keep]])
+            log(f"  - 새 피드 임베딩 {len(keep):,}개 추가 (incremental)")
     with open(paths.result_json(EMBEDDING_MODEL_ID, k), encoding="utf-8") as f:
         cluster_of = {r["feedId"]: r["clusterId"] for r in json.load(f)["results"] if r.get("feedId") is not None}
     # 학습 이후 올라온 피드: 저장된 중심점 중 가장 가까운 클러스터로 할당 (실시간 할당과 같은 코사인 기준)

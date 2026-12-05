@@ -7,7 +7,7 @@ DB feedCluster에 아직 행이 없는 (피드, 모델) 조합을 찾아:
   3. feedCluster에 삽입 (같은 피드·모델 행이 그사이 생겼으면 건너뜀)
   4. 새 임베딩은 output/embeddings/{모델}/incremental/ 에 저장 (재학습 때 합칠 수 있도록)
 
-- 대상 모델: DB feedAiModel에 있고 paths.MODELS에 등록된 모델 (--models 로 지정 가능)
+- 대상 모델: paths.BATCH_MODELS 중 DB feedAiModel에 있는 모델 (--models 로 지정 가능, --models all = DB에 있는 전부)
 - --retry-failed: clusterId=-999(이미지 로드 실패 표시) 행도 다시 시도해서 갱신
 - 기본은 미리보기, --execute 를 붙여야 DB에 씀
 - 동시에 두 번 실행되지 않도록 잠금 파일 사용
@@ -61,7 +61,7 @@ class EmbeddingState:
 def target_models(mysql, requested):
     mysql.cursor.execute("SELECT feedAiModelId, isActive, title FROM feedAiModel")
     in_db = {row[0]: row for row in mysql.cursor.fetchall()}
-    ids = requested or sorted(in_db)
+    ids = sorted(in_db) if requested == "all" else (requested or paths.BATCH_MODELS)
     models = []
     for model_id in ids:
         if model_id not in in_db:
@@ -217,8 +217,8 @@ async def run(args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--models", type=lambda s: [int(x) for x in s.split(",")], default=None,
-                        help="대상 feedAiModelId (쉼표 구분, 기본: DB에 있고 등록된 전체)")
+    parser.add_argument("--models", type=lambda s: s if s == "all" else [int(x) for x in s.split(",")], default=None,
+                        help="대상 feedAiModelId (쉼표 구분, 기본: paths.BATCH_MODELS, all = DB에 있는 전부)")
     parser.add_argument("--retry-failed", action="store_true", help="clusterId=-999 행도 다시 할당")
     parser.add_argument("--limit", type=int, default=None, help="모델별 최대 처리 피드 수 (최신 순)")
     parser.add_argument("--concurrency", type=int, default=32)
