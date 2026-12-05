@@ -102,7 +102,27 @@
 | **4** | **연락 추천 · K=100 · 상위 50개** | **5** | 꺼짐, 매일 배치 대상 |
 | **5** | **반응 추천 · K=30 · 30개** | **6** | 꺼짐, 매일 배치 대상 |
 
-## 7. 갱신 (매일 배치)
+## 7. 갱신
+
+| 무엇 | 실행 | 주기 |
+|---|---|---|
+| 새 피드 클러스터 (`feedCluster` 5·6번) | `pipeline/run_assign_batch.sh` | **크론 10분마다** (2026-12-05~) |
+| 유저 클러스터 (`userFeedCluster` 4·5번) | `pipeline/run_daily_batch.sh` | 손으로 실행 (크론 보류) |
+
+### 새 피드 클러스터 (크론)
+
+```
+MAILTO=""
+*/10 * * * * /home/inpose/grade_project/pipeline/run_assign_batch.sh
+```
+
+- `batch_assign.py --execute`를 실행합니다. 이전 실행이 안 끝났으면 건너뜁니다(`flock`).
+- 새 피드가 없으면 약 3초 만에 끝나고 로그를 남기지 않습니다. 새 피드가 있으면 10~60초 걸리고, 대부분은 이미지 모델 로드 시간입니다.
+- **로그:** 반영했거나 실패한 실행만 `output/logs/assign_batch_YYYYMM.log`에 남습니다.
+- **이미지 실패:** 이미지를 못 받은 피드는 DB에 표시하지 않고 `output/logs/batch_assign_failed.json`에 기록합니다. 재시도 간격은 1시간 → 2시간 → 4시간 → … 최대 24시간으로 늘어납니다.
+- **멈추기:** `crontab -e`에서 해당 줄을 지우거나 `#`로 막으면 됩니다.
+
+### 유저 클러스터 (손으로 실행)
 
 ```bash
 /home/inpose/grade_project/pipeline/run_daily_batch.sh
@@ -117,10 +137,29 @@
 - **로그:** `output/logs/daily_batch_YYYYMM.log`. 앞 단계가 실패하면 멈춥니다.
 - **걸리는 시간:** 새 피드 수백 개 기준 수 분 (데이터 받기 약 1분, 유저 클러스터 계산 각 10~20초, DB 쓰기 각 10~20초)
 - **번호 기록:** 유저 클러스터 번호는 `output/recommender/serving/user_models.json`(`{"contact": 4, "react": 5}`)에서 읽습니다.
-- **크론:** 보류(2026-12-05). 손으로 실행합니다.
+- **크론:** 보류. 손으로 실행합니다. 1단계는 크론과 같은 작업이라 겹쳐도 잠금 때문에 안전합니다.
 - **실험 데이터와 분리:** 운영 캐시는 실험 캐시(`output/recommender/raw_cache.pkl`)와 따로 있어서, 배치를 돌려도 실험 결과는 바뀌지 않습니다.
 
-## 8. 관련 코드
+## 8. DB에 쓰는 코드
+
+모두 `pipeline/` 아래에 있습니다. `--execute`를 붙여야 실제로 쓰고, 빼면 미리보기만 합니다. 접속은 `utils/Mysql.py`를 거치고, 접속 정보는 `.env`에서 읽습니다.
+
+**지금 운영에 쓰는 것**
+
+| 파일 | 쓰는 표 | 하는 일 | 언제 |
+|---|---|---|---|
+| `pipeline/batch_assign.py` | `feedCluster` (추가 / 실패 표시 -999 행 갱신) | 클러스터가 없는 새 피드를 임베딩해 5·6번에 배정 | 크론 10분마다 (`run_assign_batch.sh`) |
+| `pipeline/recommender/upload_user_clusters.py` | `userFeedCluster` (해당 모델 행을 지우고 다시 넣음), `userFeedAiModel` (`--new`일 때 등록) | 유저별 클러스터 비율 계산 → 연락 4번 / 반응 5번 교체 | 손으로 (`run_daily_batch.sh`) |
+| `pipeline/upload_clusters.py` | `feedAiModel` (등록), `feedCluster` (추가, 교체 시 지움) | 피드 클러스터 결과 파일 전체를 한 번에 올림 | 처음 등록할 때만 |
+
+**지금은 운영에 안 쓰는 것**
+
+| 파일 | 쓰는 표 | 하는 일 |
+|---|---|---|
+| `pipeline/user_cluster_affinity.py` | `userFeedCluster` (지우고 다시 넣음) | 예전 방식: 행동 횟수로 유저별 상위 클러스터 (1번 모델 시절) |
+| `pipeline/feed_vectorize.py` | `feed.vectorizeStatus` (값만 바꿈) | 비슷한 피드 검색용 CLIP 인덱스 만들기 + 처리 상태 표시 (옛 AI 서버 코드 대체) |
+
+## 9. 관련 코드
 
 | 파일 | 역할 |
 |---|---|
@@ -128,6 +167,7 @@
 | `pipeline/recommender/serving.py` | 운영 추천 설정(`SERVING`), 중심점·전체 피드 클러스터 내보내기(`export`), 운영 데이터 로드 |
 | `pipeline/upload_clusters.py` | 피드 클러스터 결과를 DB에 새로 등록하거나 교체 |
 | `pipeline/batch_assign.py` | 새 피드 임베딩 + 클러스터 배정 |
+| `pipeline/run_assign_batch.sh`, `run_daily_batch.sh` | 크론용 새 피드 배정 / 손으로 돌리는 전체 배치 |
 | `pipeline/recommender/upload_user_clusters.py` | 유저 클러스터 계산 + DB 교체 |
 | `pipeline/recommender/search_k.py` | K 탐색 (클러스터·연락 모델 학습, 평가) |
 | `pipeline/recommender/train_reaction.py` | 반응 모델 학습·하루 단위 평가 |

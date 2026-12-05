@@ -26,6 +26,7 @@ import asyncio
 import contextlib
 import fcntl
 import io
+import json
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -42,6 +43,29 @@ load_dotenv()
 
 FAILED_CLUSTER_ID = -999
 LOCK_FILE = os.path.join(paths.LOG_DIR, "batch_assign.lock")
+# 이미지 로드 실패 피드는 DB에 표시하지 않고 로컬에 기록해, 실패 횟수만큼 늘어나는 간격(1·2·4·…시간, 최대 24시간)이 지난 뒤에만 다시 시도
+# (cron으로 자주 돌릴 때 같은 깨진 이미지 때문에 매번 임베딩 모델을 올리지 않도록)
+FAILED_FILE = os.path.join(paths.LOG_DIR, "batch_assign_failed.json")
+
+
+def load_failed():
+    try:
+        with open(FAILED_FILE, encoding="utf-8") as f:
+            return {int(k): v for k, v in json.load(f).items()}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_failed(failed):
+    os.makedirs(os.path.dirname(FAILED_FILE), exist_ok=True)
+    with open(FAILED_FILE, "w", encoding="utf-8") as f:
+        json.dump({str(k): v for k, v in failed.items()}, f)
+
+
+def in_backoff(entry, now):
+    """entry = {"count": 실패 횟수, "last": 마지막 실패 시각(초)}"""
+    wait = min(3600 * 2 ** (entry["count"] - 1), 86400)
+    return now - entry["last"] < wait
 
 
 def log(msg):
@@ -153,6 +177,14 @@ async def run(args):
             n_retry = sum(r for _, _, r in missing[model_id])
             log(f"  - feedAiModelId={model_id}: {len(missing[model_id]):,}개 (그중 -999 재시도 {n_retry:,})")
             url_by_id.update({fid: url for fid, url, _ in missing[model_id]})
+        failed = load_failed()
+        now = time.time()
+        waiting = {fid for fid in url_by_id if fid in failed and in_backoff(failed[fid], now)}
+        if waiting:
+            log(f"  - 이미지 로드 실패로 재시도 대기 중인 피드 {len(waiting):,}개 건너뜀 ({os.path.relpath(FAILED_FILE, paths.ROOT)})")
+            for model_id in models:
+                missing[model_id] = [r for r in missing[model_id] if r[0] not in waiting]
+            url_by_id = {fid: url for fid, url in url_by_id.items() if fid not in waiting}
         if not url_by_id:
             log("  - 할당할 피드 없음")
             return
@@ -180,7 +212,15 @@ async def run(args):
             stats["failed"] += int(failed)
 
         await extractor.run(todo, on_progress)
-        log(f"  - 완료 ({time.time() - start:.0f}s), 이미지 로드 실패 {stats['failed']:,}개 (다음 실행 때 다시 시도)")
+        log(f"  - 완료 ({time.time() - start:.0f}s), 이미지 로드 실패 {stats['failed']:,}개 (점점 긴 간격으로 다시 시도)")
+        done = set().union(*(set(st.vectors) for st in states.values()))
+        for fid, _, _ in todo:
+            if fid in done:
+                failed.pop(fid, None)
+            else:
+                count = failed.get(fid, {}).get("count", 0) + 1
+                failed[fid] = {"count": count, "last": now}
+        save_failed(failed)
         for state in states.values():
             path = save_incremental(state, url_by_id, stamp)
             if path:
