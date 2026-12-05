@@ -1,0 +1,10 @@
+{"time": "2026-12-04T03:43:40", "event": "start", "k": 80, "users": 2123, "contactUsers": 623, "evalUsersCap": 3000, "minActions": 5, "versions": {"no_contact": "A · 연락 입력 8개만 뺌", "behavior_only": "B · 행동 입력만"}, "threads": 10}
+{"time": "2026-12-04T03:45:11", "event": "trained", "version": "behavior_only", "iterations": 191, "seconds": 90}
+{"time": "2026-12-04T03:47:59", "event": "trained", "version": "no_contact", "iterations": 998, "seconds": 259}
+{"time": "2026-12-04T03:48:25", "event": "start", "k": 80, "evalOnly": true, "asOf": "2026-11-01T00:00:00", "until": "2026-12-01T00:00:00", "users": 3000, "contactUsers": 1606, "evalUsersCap": 3000, "minActions": 5, "versions": {"no_contact": "A · 연락 입력 8개만 뺌", "behavior_only": "B · 행동 입력만"}, "threads": 6}
+{"time": "2026-12-04T04:04:58", "event": "evaluated", "version": "no_contact", "until": "2026-12-01T00:00:00", "react@20": 0.0743, "react@100": 0.2683, "react@500": 0.8523, "direct@20": 0.0087, "direct@100": 0.028, "direct@500": 0.072, "contact@20": 0.1065, "contact@100": 0.3748, "contact@500": 1.1351}
+{"time": "2026-12-04T04:05:14", "event": "evaluated", "version": "behavior_only", "until": "2026-12-01T00:00:00", "react@20": 0.073, "react@100": 0.2563, "react@500": 0.828, "direct@20": 0.0083, "direct@100": 0.0283, "direct@500": 0.071, "contact@20": 0.1034, "contact@100": 0.3686, "contact@500": 1.1121}
+{"time": "2026-12-04T04:05:14", "event": "evaluated", "version": "latest", "until": "2026-12-01T00:00:00", "react@20": 0.0387, "react@100": 0.2167, "react@500": 0.827, "direct@20": 0.009, "direct@100": 0.0283, "direct@500": 0.0893, "contact@20": 0.0305, "contact@100": 0.2204, "contact@500": 0.7553}
+{"time": "2026-12-04T04:21:16", "event": "evaluated", "version": "contact_model", "until": "2026-12-01T00:00:00", "react@20": 0.0763, "react@100": 0.255, "react@500": 0.8537, "direct@20": 0.0087, "direct@100": 0.0297, "direct@500": 0.0713, "contact@20": 0.1133, "contact@100": 0.3593, "contact@500": 1.1613}
+{"time": "2026-12-04T04:21:16", "event": "summary", "winner": "no_contact"}
+{"time": "2026-12-05T07:50:25", "event": "trained", "version": "no_contact", "iterations": 998, "seconds": 290}

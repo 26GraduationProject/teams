@@ -3,7 +3,8 @@
 K=100·K=1000·최신순은 hourly_eval.py 결과(hourly/rows/)를 그대로 씀 (같은 시각은 같은 유저라 짝 비교 가능)
 결과: output/recommender/hourly/k/rows/k{K}/{시각}.json, output/recommender/hourly/k/result.json
 
-실행: PYTHONPATH=. python pipeline/recommender/hourly_k.py [--ks 4,6,...] [--workers 10] [--summarize]
+반응 모델: --reaction-k 10 → reaction/k10/{no_contact, behavior_only}를 같은 시각·유저로 채점 (rows/react_a_k10/, rows/react_b_k10/)
+실행: PYTHONPATH=. python pipeline/recommender/hourly_k.py [--ks 4,6,...] [--reaction-k 10] [--workers 10] [--summarize]
 """
 import os
 import sys
@@ -28,8 +29,20 @@ K_DIR = os.path.join(he.RESULT_DIR, "k")
 _shared = {}
 
 
+REACTION_VERSIONS = {"a": "no_contact", "b": "behavior_only"}
+
+
 def row_path(k, h):
-    return os.path.join(K_DIR, "rows", f"k{k}", he.kst_key(h).replace(" ", "_") + ".json")
+    """k: 정수 = K별 연락 모델, 문자열 = 반응 모델 (react_a_k10 등)"""
+    return os.path.join(K_DIR, "rows", k if isinstance(k, str) else f"k{k}", he.kst_key(h).replace(" ", "_") + ".json")
+
+
+def model_of(key):
+    """채점할 모델 → (K, 모델 폴더)"""
+    if isinstance(key, str):
+        ver, k = key.split("_")[1], int(key.rsplit("_k", 1)[1])
+        return k, f"reaction/k{k}/{REACTION_VERSIONS[ver]}"
+    return key, f"k_search/k{key}"
 
 
 def dataset_for(ds, k):
@@ -43,20 +56,21 @@ def dataset_for(ds, k):
 
 
 def run_task(task):
-    k, h = task
-    path = row_path(k, h)
+    key, h = task
+    path = row_path(key, h)
     if os.path.exists(path):
         return task, None
     from pipeline.recommender.search_k import recommender_for
     start = time.time()
+    k, model_dir = model_of(key)
     ds = _shared["dsk"][k]
     c_users, sent, r_users, every, direct = he.cases_for(_shared["base"], _shared["msgs"], h)
-    rec = recommender_for(ds, k, f"k_search/k{k}", as_of=h)
+    rec = recommender_for(ds, k, model_dir, as_of=h)
     lists = {u: [f["feedId"] for f in rec.recommend(u, he.LIST_N, 50)["feeds"]] for u in sorted(set(c_users) | set(r_users))}
     out = he.score(ds.owner_of, lists, c_users, sent, r_users, every, direct)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"k": k, "hour": he.kst_key(h), "seconds": round(time.time() - start, 1), "rows": out}, f)
+        json.dump({"k": k, "model": model_dir, "hour": he.kst_key(h), "seconds": round(time.time() - start, 1), "rows": out}, f)
     return task, round(time.time() - start, 1)
 
 
@@ -142,26 +156,30 @@ def summarize():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ks", default=",".join(map(str, KS)))
+    parser.add_argument("--reaction-k", default=None, help="이 K(쉼표로 여러 개)의 반응 모델만 채점 (--ks 무시)")
+    parser.add_argument("--reaction-versions", default="a,b", help="반응 모델 버전 a(no_contact)·b(behavior_only)")
     parser.add_argument("--workers", type=int, default=10)
     parser.add_argument("--summarize", action="store_true")
     args = parser.parse_args()
     if args.summarize:
         summarize()
         return
-    ks = [int(x) for x in args.ks.split(",") if x]
+    keys = ([f"react_{v}_k{k}" for k in map(int, args.reaction_k.split(",")) for v in args.reaction_versions.split(",")]
+            if args.reaction_k else [int(x) for x in args.ks.split(",") if x])
+    ks = sorted({model_of(key)[0] for key in keys})
     raw = load_raw(cache=he.LIVE_CACHE)
     ds1000 = load_dataset(1000, raw=raw)
     dsk = {k: dataset_for(ds1000, k) for k in ks}
     log(f"K {len(ks)}개 클러스터 할당 완료")
     _shared.update(base=ds1000, dsk=dsk, msgs=he.hour_messages())
-    tasks = [(k, h) for k in ks for h in he.HOURS if not os.path.exists(row_path(k, h))]
-    record({"event": "start", "ks": ks, "tasks": len(tasks), "workers": args.workers})
+    tasks = [(key, h) for key in keys for h in he.HOURS if not os.path.exists(row_path(key, h))]
+    record({"event": "start", "ks": keys, "tasks": len(tasks), "workers": args.workers})
     start, done = time.time(), 0
     with mp.get_context("fork").Pool(args.workers, maxtasksperchild=50) as pool:
         for (k, h), sec in pool.imap(run_task, tasks, chunksize=4):
             done += 1
             if he.kst_key(h).endswith("30 23"):
-                log(f"  K={k} 720시간 완료 · 전체 {done}/{len(tasks)} ({(time.time() - start) / 60:.0f}분)")
+                log(f"  {k if isinstance(k, str) else f'K={k}'} 720시간 완료 · 전체 {done}/{len(tasks)} ({(time.time() - start) / 60:.0f}분)")
                 summarize()
     summarize()
 

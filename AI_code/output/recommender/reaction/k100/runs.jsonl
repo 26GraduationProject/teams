@@ -1,0 +1,2 @@
+{"time": "2026-12-04T07:30:48", "event": "trained", "version": "behavior_only", "iterations": 207, "seconds": 102}
+{"time": "2026-12-04T07:33:36", "event": "trained", "version": "no_contact", "iterations": 983, "seconds": 270}

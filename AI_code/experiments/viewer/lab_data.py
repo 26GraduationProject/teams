@@ -25,6 +25,8 @@ EVALS = {
 }
 FAMS = {"contact": ("연락", "명"), "react": ("반응", "개"), "direct": ("직접 반응", "개")}
 GROUPS = ["기준", "반응 모델", "K 탐색"]
+# 채택 (2026-12-05): 연락 = K=100 연락 모델, 반응 = 반응으로만 학습한 모델 A의 K=30 (반응 모델 K 탐색: 하루·1시간 단위 절충)
+ADOPTED = {"contact": "k100", "react": "react_a_k30", "direct": "react_a_k30"}
 
 
 def _label(mid):
@@ -32,10 +34,9 @@ def _label(mid):
         return "앱 최신순", "기준"
     if mid == "k1000":
         return "지금 AI (K=1000)", "기준"
-    if mid == "react_a":
-        return "반응 모델 A (K=100)", "반응 모델"
-    if mid == "react_b":
-        return "반응 모델 B (K=100)", "반응 모델"
+    m = re.fullmatch(r"react_([ab])(?:_k(\d+))?", mid)
+    if m:
+        return f"반응 모델 {m.group(1).upper()} (K={m.group(2) or 100})", "반응 모델"
     return f"K={mid[1:]}", "K 탐색"
 
 
@@ -106,26 +107,46 @@ def _daily_contact(root):
     return Dataset(days, methods, "unit_mean", info), os.path.getmtime(os.path.join(base, "summary.json"))
 
 
+def _reaction_dirs(root):
+    """반응 모델 결과 폴더: K=100이 기준, 다른 K는 평가 유저가 같을 때만 합침 (최신순 점수로 확인)"""
+    out = [(100, os.path.join(root, "reaction", "k100", "daily"))]
+    for d in sorted(glob.glob(os.path.join(root, "reaction", "k*", "daily"))):
+        m = re.fullmatch(r"k(\d+)", os.path.basename(os.path.dirname(d)))
+        if m and int(m.group(1)) != 100 and os.path.exists(os.path.join(d, "result.json")):
+            out.append((int(m.group(1)), d))
+    return out
+
+
 def _daily_reaction(root, fam):
     base = os.path.join(root, "reaction", "k100", "daily")
     res = _load(os.path.join(base, "result.json"))
     days = list(res["days"])
-    ids = {"latest": "latest", "contact_model": "k100", "no_contact": "react_a", "behavior_only": "react_b"}
-    methods = {}
-    for src, mid in ids.items():
-        p = os.path.join(base, f"rows_{src}.json")
-        if not os.path.exists(p):
+    methods, ref_latest = {}, None
+    for k, d_dir in _reaction_dirs(root):
+        ids = {"latest": "latest", "contact_model": f"k{k}", "no_contact": "react_a" if k == 100 else f"react_a_k{k}",
+               "behavior_only": "react_b" if k == 100 else f"react_b_k{k}"}
+        latest_p = os.path.join(d_dir, "rows_latest.json")
+        if not os.path.exists(latest_p):
             continue
-        daily = _load(p)["daily"]
-        methods[mid] = {d: (np.array([sum(daily[day][f"{fam}@{d}"]) for day in days], float),
-                            np.array([len(daily[day][f"{fam}@{d}"]) for day in days], float)) for d in DEPTHS}
+        lat = _load(latest_p)["daily"]
+        if ref_latest is None:
+            ref_latest = lat
+        elif any(lat.get(day) != ref_latest[day] for day in days):
+            continue   # 평가 유저가 다르면 짝 비교가 안 되므로 뺌
+        for src, mid in ids.items():
+            p = os.path.join(d_dir, f"rows_{src}.json")
+            if mid in methods or not os.path.exists(p):
+                continue
+            daily = _load(p)["daily"]
+            methods[mid] = {d: (np.array([sum(daily[day][f"{fam}@{d}"]) for day in days], float),
+                                np.array([len(daily[day][f"{fam}@{d}"]) for day in days], float)) for d in DEPTHS}
     n_cases = int(methods["latest"][20][1].sum())
     what = "조회·좋아요·댓글·스크랩" if fam == "react" else "좋아요·댓글·스크랩 (조회 제외)"
     info = [("케이스", f"날짜 {len(days)}일 × 하루 최대 {res.get('dayUsersCap', 300)}명 = {n_cases:,}개"),
             ("목록 시점", "매일 08시 (한국), 목록 100개"),
             ("정답", f"그날 08시 ~ 다음날 08시에 {what}한 피드"),
             ("평가 유저", "그날 반응이 있는 유저"),
-            ("반응 모델", "A = 연락 입력 8개만 뺌 (채택) · B = 행동 입력만"),
+            ("반응 모델", "A = 연락 입력 8개만 뺌 · B = 행동 입력만 · K=숫자는 연락 모델"),
             ("점수", "날짜별 유저 평균 → 30일 평균"),
             ("차이 구간", "날짜 단위로 짝지은 부트스트랩 2,000회")]
     return Dataset(days, methods, "unit_mean", info), os.path.getmtime(os.path.join(base, "result.json"))
@@ -140,7 +161,7 @@ def _hourly_all(root):
         rows[r["hour"]] = {"latest": r["methods"]["latest"], "k1000": r["methods"]["k1000_adopted"],
                            "k100": r["methods"]["k100_contact"], "react_a": r["methods"]["k100_reaction"]}
     hours = sorted(rows)
-    for d in sorted(glob.glob(os.path.join(base, "k", "rows", "k*"))):
+    for d in sorted(glob.glob(os.path.join(base, "k", "rows", "k*")) + glob.glob(os.path.join(base, "k", "rows", "react_*"))):
         files = glob.glob(os.path.join(d, "*.json"))
         if len(files) != len(hours):
             continue   # 아직 덜 끝난 K
@@ -204,7 +225,7 @@ class LabData:
         self._cache, self._lock = {}, threading.Lock()
 
     def _stamp(self, ev):
-        p = {"daily": ["k_search/daily/summary.json", "reaction/k100/daily/result.json"], "hourly": ["hourly/result.json", "hourly/k/result.json"],
+        p = {"daily": ["k_search/daily/summary.json"] + [os.path.relpath(os.path.join(d, "result.json"), self.root) for _, d in _reaction_dirs(self.root)], "hourly": ["hourly/result.json", "hourly/k/result.json"],
              "nov": ["k_search/nov/summary.json"]}[ev]
         return max((os.path.getmtime(os.path.join(self.root, x)) for x in p if os.path.exists(os.path.join(self.root, x))), default=0)
 
@@ -238,7 +259,7 @@ class LabData:
         rows.sort(key=lambda r: (GROUPS.index(r["group"]), r["k"] or 0, r["id"]))
         best = {d: max((r for r in rows if r["id"] != "latest"), key=lambda r: r["values"][d])["id"] for d in DEPTHS}
         from datetime import datetime
-        return {"eval": ev, "fam": fam, "ref": ref, "depths": DEPTHS, "unit": FAMS[fam][1], "rows": rows, "bestAi": best,
+        return {"eval": ev, "fam": fam, "ref": ref, "adopted": ADOPTED[fam] if ADOPTED[fam] in ds.methods else None, "depths": DEPTHS, "unit": FAMS[fam][1], "rows": rows, "bestAi": best,
                 "info": [list(x) for x in ds.info], "updatedAt": datetime.fromtimestamp(stamp).isoformat(timespec="minutes")}
 
     def pair(self, ev, fam, a, b):

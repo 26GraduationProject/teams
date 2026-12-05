@@ -48,6 +48,7 @@
   tr.grp td { background: var(--bg); color: var(--muted); font-size: 11.5px; padding: 4px 10px; font-weight: 500; }
   tbody tr.row { cursor: pointer; }
   tbody tr.row:hover td { background: var(--sel); }
+  .adopt { margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: var(--accent); color: #fff; font-weight: 600; }
   tr.isref td:first-child::after { content: "기준"; margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: var(--same-bg); color: var(--muted); }
   b.best { color: var(--accent); }
   .chip { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; font-weight: 500; }
@@ -165,7 +166,7 @@ async function load() {
   T = await r.json();
   S.ref = T.ref;
   const ids = T.rows.map((x) => x.id);
-  if (!ids.includes(S.a)) S.a = ids.includes("k100") ? "k100" : ids.find((x) => x !== "latest");
+  if (!ids.includes(S.a)) S.a = T.adopted || (ids.includes("k100") ? "k100" : ids.find((x) => x !== "latest"));
   if (!ids.includes(S.b) || S.b === S.a) S.b = ids.includes("k1000") && S.a !== "k1000" ? "k1000" : "latest";
   const opts = (cur) => ["기준", "반응 모델", "K 탐색"].map((g) => {
     const rs = T.rows.filter((x) => x.group === g);
@@ -203,7 +204,7 @@ function kpis() {
 function mainIds() {
   const ks = T.rows.filter((r) => r.group === "K 탐색");
   if (!ks.length) return null;
-  const keep = new Set(["latest", "k1000", "react_a", "react_b", S.ref, S.a, S.b]);
+  const keep = new Set(["latest", "k1000", "react_a", "react_b", S.ref, S.a, S.b, T.adopted]);
   const near = (t) => ks.reduce((a, b) => (Math.abs(b.k - t) < Math.abs(a.k - t) ? b : a)).id;
   [10, 30, 50, 100].forEach((t) => keep.add(near(t)));
   Object.values(T.bestAi).forEach((id) => keep.add(id));
@@ -220,7 +221,7 @@ function table() {
     if (keep && !keep.has(r.id)) continue;
     if (r.group !== g) { g = r.group; body += `<tr class="grp"><td colspan="${DEP.length + 2}">${g}</td></tr>`; }
     const c = r.vsRef && r.vsRef[d];
-    body += `<tr class="row${r.id === S.ref ? " isref" : ""}" data-id="${r.id}"><td>${esc(r.label)}</td>${DEP.map((x) => {
+    body += `<tr class="row${r.id === S.ref ? " isref" : ""}" data-id="${r.id}"><td>${esc(r.label)}${r.id === T.adopted ? `<span class="adopt">채택</span>` : ""}</td>${DEP.map((x) => {
       const v = f4(r.values[x]);
       return `<td class="${x === d ? "cur" : ""}">${T.bestAi[x] === r.id ? `<b class="best">${v}</b>` : v}</td>`;
     }).join("")}<td class="cur">${c ? `<span class="dv">${sgn(c[0])}</span> ${chip(c)} ${ciTxt(c)}` : `<span class="ci">—</span>`}</td></tr>`;

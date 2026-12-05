@@ -323,7 +323,7 @@ def main_daily(args):
         with mp.get_context("fork").Pool(len(VERSIONS), maxtasksperchild=1) as pool:
             list(pool.imap_unordered(run_version, VERSIONS))
     with mp.get_context("fork").Pool(4, maxtasksperchild=1) as pool:
-        list(pool.imap_unordered(daily_method, ["latest", "contact_model", *VERSIONS]))
+        list(pool.imap_unordered(daily_method, ["latest", *([] if args.no_contact_model else ["contact_model"]), *VERSIONS]))
     summarize_daily()
 
 
@@ -335,7 +335,12 @@ def main():
     parser.add_argument("--daily", action="store_true", help="11월 날짜별 30케이스로 평가 (결과는 {결과 폴더}/daily/)")
     parser.add_argument("--k", type=int, default=80, help="클러스터 수 (1000 = 지금 채택된 클러스터, 그 밖은 k_search/k{K} 중심점)")
     parser.add_argument("--train", action="store_true", help="--daily와 함께: 먼저 A·B를 학습")
+    parser.add_argument("--versions", default=None, help="이 버전만 (예: no_contact) · K 탐색용")
+    parser.add_argument("--no-contact-model", action="store_true", help="--daily: 같은 K 연락 모델 채점 생략")
     args = parser.parse_args()
+    if args.versions:
+        for v in [v for v in VERSIONS if v not in args.versions.split(",")]:
+            del VERSIONS[v]
     configure(args.k)
     os.makedirs(RESULT_DIR, exist_ok=True)
     if args.daily:
